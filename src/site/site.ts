@@ -1,5 +1,5 @@
 import '../moved'
-import { GARAGE, WELD } from './shown'
+import { WELD } from './shown'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
@@ -24,21 +24,14 @@ function screen(img: HTMLImageElement) {
 
 if ([1, 2, 3].some((n) => { try { return localStorage.getItem(`riftwright:slot${n}`) } catch { return false } })) $('note').textContent = 'Your workshop is right where you left it.'
 
-// The garage: one press, one whole different mech.
-const mech = $<HTMLImageElement>('mech'), another = $('another'), show = screen(mech), parked = (n: number) => `/media/home/garage/${GARAGE[n % GARAGE.length].id}.webp`
-let here = 0
-const ready = () => void load(parked(here + 1)).catch(() => { })
-another.addEventListener('pointerenter', ready); another.addEventListener('focus', ready)
-another.addEventListener('click', () => {
-  here = (here + 1) % GARAGE.length
-  const { name, text } = GARAGE[here], [title, line] = $('built').children
-  title.textContent = name; line.textContent = text
-  show(parked(here), () => {
-    for (const [x, y] of [[36, 45], [62, 45], [49, 72]]) sparks(mech.parentElement!, 41.25 + x / 2, y)
-    move($('stage'), [{ translate: '0 -12px' }, { translate: '0' }], 260)
-    ready()
-  })
-})
+// The garage: the middle mech turns while it is on screen, until someone stops it. The picture stays when the video can't play.
+const turntable = $<HTMLVideoElement>('turntable'), spin = $('spin')
+let turning = !calm.matches, seen = false
+const turn = () => { if (turning && seen) turntable.play().catch(() => { }); else turntable.pause(); spin.classList.toggle('on', turning); spin.lastElementChild!.textContent = turning ? 'Stop the turntable' : 'Start the turntable' }
+turntable.addEventListener('playing', () => { turntable.classList.add('on') }, { once: true })
+spin.addEventListener('click', () => { turning = !turning; turn() }); calm.addEventListener('change', () => { turning = !calm.matches; turn() })
+new IntersectionObserver(([e]) => { seen = e.isIntersecting; turn() }).observe(turntable)
+spin.hidden = false
 
 // The yard: the game's own models, fetched shortly before they come into view.
 const yard = new IntersectionObserver(([e]) => {
