@@ -8,14 +8,19 @@
 <meta name="theme-color" content="#12110e">
 <link rel="canonical" href="https://riftwright.stayputgames.com/privacy">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource-variable/big-shoulders-stencil/files/big-shoulders-stencil-latin-wght-normal.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/barlow/files/barlow-latin-500-normal.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2" crossorigin>
 <link rel="stylesheet" href="/src/site/privacy.css">
+<link rel="stylesheet" href="https://www.stayputgames.com/header/header.css">
 </head>
 <body>
+<stay-put-header role="navigation" aria-label="Stay Put Games"><a href="https://www.stayputgames.com/">Stay Put Games</a></stay-put-header>
 <main class="privacy">
   <p><a class="home" href="/">Riftwright</a></p>
   <h1>Privacy</h1>
   <p>The game counts visits and how people play, so I can see what they enjoy and where they get stuck. It doesn’t know who you are. There are no ads and no cookies, and nothing is sold.</p>
-  <button type="button" id="counting" hidden></button>
+  <button type="button" id="counting" hidden>Turn counting off</button>
   <p id="counting-status" role="status"></p>
 
   <h2>What is counted</h2>
