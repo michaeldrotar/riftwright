@@ -27,6 +27,8 @@ export const SHELF = {
   back: ['jumpjets', 'fixer', 'auxreactor', 'ammorack'],
   legs: ['strider', 'gyrowheel', 'spiderkit', 'treads', 'hoverskirt', 'quad'],
 }
+/** Every mount those frames have between them, laid out like a body: left and right as you look at it, top to bottom. */
+export const MOUNTS = ['head2', 'head', 'head3', 'shoR', 'back', 'shoL', 'shoR2', 'shoL2', 'armR', 'legs', 'armL', 'armR2', 'armL2']
 export const shelf = (mount: string) => SHELF[mount.match(/^(head|arm|sho|back|legs)/)![0] as keyof typeof SHELF]
 /** The part a mount gets first. Mounts of the same kind start with different ones. Until then its outline stands in. */
 export const first = (mount: string) => shelf(mount)[(mount.includes('R') ? 1 : 0) + (+(mount.match(/\d/)?.[0] ?? 1) - 1) * (/^(arm|sho)/.test(mount) ? 2 : 1)]

@@ -74,13 +74,21 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 .crew h3 { font: 800 1.9rem/1 var(--stencil); text-transform: uppercase; margin: .4rem 0 .35rem; } .crew p { font-size: 1.08rem; line-height: 1.35; max-width: 15rem; } .crew a { display: flex; width: max-content; align-items: center; min-height: 2.8rem; font-weight: 600; }
 
 /* Yours. The mech is drawn on a see-through canvas, straight onto the yellow. */
-.yours { background: var(--haz); color: var(--ink); } .yours :focus-visible { outline-color: var(--ink); }
-.yours .in { display: grid; grid-template: "yard how" auto "yard kit" 1fr / 1fr 1.1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); padding-top: 0; } .how { grid-area: how; } .yard { grid-area: yard; } .stand { position: relative; } .kit { grid-area: kit; }
-.show { width: 100%; height: clamp(24rem, 42vw, 38rem); touch-action: pan-y; cursor: grab; } .show:active { cursor: grabbing; } .show canvas { display: block; width: 100%; height: 100%; filter: contrast(1.12) saturate(1.25); } .turn { position: absolute; right: 0; bottom: 0; }
+.yours { background: var(--haz); color: var(--ink); overflow-x: clip; } .yours :focus-visible { outline-color: var(--ink); }
+.yours .in { display: grid; grid-template: "yard how" auto "yard kit" 1fr / 1fr 1.1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); padding-top: 0; } .how { grid-area: how; } .yard { grid-area: yard; align-self: start; position: sticky; top: 1rem; } .stand { position: relative; } .kit { grid-area: kit; container-type: inline-size; }
+.show { width: 100%; height: clamp(24rem, 50vw, min(44rem, 100svh - 8rem)); touch-action: pan-y; cursor: grab; } .show:active { cursor: grabbing; } .show canvas { display: block; width: 100%; height: 100%; filter: contrast(1.12) saturate(1.25); } .turn { position: absolute; right: 0; bottom: 0; }
 #plate { width: 100%; margin-top: .6rem; padding: .3rem .5rem; border: 0; border-bottom: .3rem solid; border-radius: 0; background: none; color: inherit; font: 800 clamp(2rem, 4vw, 3.2rem)/1.1 var(--stencil); text-align: center; text-transform: uppercase; } #plate::placeholder { color: inherit; opacity: .72; }
 .yours button { color: var(--bone); } .yours button::before, .yours .play::before { background: var(--ink); } .yours .play { color: var(--haz); margin-top: 1.4rem; } .earn { margin-top: 1.2rem; }
-#mounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .5rem; min-height: 15.9rem; align-content: start; } #mounts button { flex-direction: column; align-items: flex-start; gap: .1rem; min-height: 3.6rem; text-align: left; } #mounts small { font: 500 1rem/1.1 'Barlow', sans-serif; }
+#mounts { --row: 3.9rem; display: grid; gap: .5rem; grid-template: "frame frame paint" 7rem "head2 head head3" var(--row) "shoR back shoL" var(--row) "shoR2 back shoL2" var(--row) "armR legs armL" var(--row) "armR2 legs armL2" var(--row) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+#mounts button { flex-direction: column; align-items: flex-start; gap: .15rem; padding: .3rem .8rem; text-align: left; } #mounts :is(small, i) { font: 500 1rem/1.1 'Barlow', sans-serif; }
+#mounts :is([data-at=head], [data-at=back], [data-at=legs]) { align-items: center; text-align: center; } #mounts :is([data-at=head3], [data-at*=L]) { align-items: flex-end; text-align: right; }
+#mounts :disabled { color: #3d382b; cursor: default; scale: none; } #mounts :disabled::before { background: #b8a878; }
+[data-at=frame] span { font: 800 clamp(2rem, 3.4vw, 3rem)/.95 var(--stencil); text-transform: uppercase; color: var(--haz); } [data-at=paint] i { display: flex; gap: .25rem; margin-top: .3rem; } [data-at=paint] b { width: 1.3rem; height: 1.3rem; border: 1px solid #5c5745; background: #4a4638; }
+@container (max-width: 34rem) { #mounts { --row: 5rem; } #mounts button { padding-inline: .55rem; font-size: 1.1rem; line-height: 1; } #mounts :is(small, i) { font-size: .95rem; line-height: 1; } }
+.dice { position: absolute; left: 0; bottom: 0; flex-direction: column; gap: .3rem; padding: .3rem; } .yours .dice { color: var(--ink); } .dice::before { content: none; } .dice svg { width: 5.4rem; height: 6.2rem; overflow: visible; }
+.dice svg > g > path { fill: #45402f; } .dice svg > g + g > path { fill: #2a271e; } .dice svg > g + g + g > path { fill: var(--ink); } .dice g g { fill: var(--haz); }
 #fitted { min-height: 3.2rem; margin-bottom: .6rem; font: 600 1.25rem/1.25 var(--cond); }
+@container (max-width: 20rem) { #fitted { min-height: 4.8rem; } }
 
 /* The front */
 .reel { position: relative; margin-top: 2.6rem; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
@@ -113,7 +121,7 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 }
 @media (min-width: 700px) and (max-width: 1099px) { .fronts { display: grid; grid-template-columns: 1fr 1fr; } }
 @media (max-width: 799px) {
-  .yours .in { display: block; } .show { height: min(22rem, 40svh); } .yard { position: sticky; top: 0; z-index: 2; margin: 1rem 0; padding-bottom: .8rem; background: var(--haz); } .kit :is(button, a) { scroll-margin-top: calc(min(22rem, 40svh) + 5rem); } #mounts { grid-template-columns: 1fr 1fr; } #mounts button { padding-inline: .8rem; }
+  .yours .in { display: block; } .show { height: min(22rem, 40svh); } .yard { position: sticky; top: 0; z-index: 2; margin: 1rem 0; padding-bottom: .8rem; background: var(--haz); } .kit :is(button, a) { scroll-margin-top: calc(min(22rem, 40svh) + 5rem); } .dice svg { width: 3.6rem; height: 4.1rem; }
   .weld .in { grid-template-columns: 1fr; }
   .shift { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 1rem; }
 }
@@ -123,7 +131,9 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 @media (prefers-reduced-motion: no-preference) {
   .play:focus-visible svg { transform: translateX(.4rem); }
   #another:focus-visible svg { transform: rotate(-35deg); } #torch:focus-visible svg { transform: rotate(60deg); } .reel:has(:focus-visible) { transform: rotate(-.7deg) scale(1.01); }
+  .dice:focus-visible svg { transform: rotate(-14deg); }
   @media (hover: hover) {
+    .dice:hover svg { transform: rotate(-14deg); }
     .play:hover svg { transform: translateX(.4rem); }
     #another:hover svg { transform: rotate(-35deg); } #torch:hover svg { transform: rotate(60deg); } .reel:hover { transform: rotate(-.7deg) scale(1.01); }
     .crew li:nth-child(odd):hover img { transform: translateY(-.7rem) rotate(-4deg); } .crew li:nth-child(even):hover img { transform: translateY(-.7rem) rotate(4deg); }
