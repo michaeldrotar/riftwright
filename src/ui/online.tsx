@@ -7,8 +7,6 @@ import { progress } from './title';
 /* Keeps the workshops in the player's Stay Put Games account. The game saves in the browser as always, and the
    studio's shared script does the rest: https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account */
 const SCRIPT = import.meta.env.VITE_ACCOUNT ?? 'https://www.stayputgames.com/account/account.js';
-/** Sign-in only shows in browsers that have opened /play?account once. */
-const SWITCH = 'riftwright:account';
 
 type Status = 'saving' | 'saved' | 'offline' | 'waiting' | 'outdated' | 'unreadable' | null;
 type Account = { usedBefore(): boolean; signIn(): Promise<void>; check(): Promise<void> };
@@ -21,7 +19,6 @@ const idle = () => G.screen === 'title' && !G.modal;
 
 export async function startOnline(load: () => Promise<Shared> = () => import(/* @vite-ignore */ SCRIPT)) {
   try {
-    if (new URLSearchParams(location.search).has('account')) localStorage.setItem(SWITCH, '1'); if (!localStorage.getItem(SWITCH)) return;
     const shared = await load(); if (!shared.available) return; page = shared.ACCOUNT_PAGE;
     account = shared.openAccount({
       id: 'riftwright', version: 3, idle, choose, adopt,
