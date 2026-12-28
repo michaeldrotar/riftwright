@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { newSave, STARTERS } from '../game/workshop';
 import { BattleView } from '../render/battle';
 import { Gfx } from '../render/gfx';
-import { lookOf } from '../render/mech';
+import { lookOf, type MechLook } from '../render/mech';
 import { Thumbs } from '../render/thumbs';
 import { Bot } from '../sim/bot';
 import type { Spot } from '../sim/map';
@@ -20,7 +20,8 @@ const once = <T>(key: string, make: () => T | Promise<T>): Promise<T> => { let p
 
 /** "arm:rivetgun", "chassis:rivet", "alien:skitter". Modules have no model. */
 export const portrait = (key: string) => once(key, () => { thumbs.get(key); thumbs.tick(1); return thumbs.get(key); });
-export const photo = (s: Sample) => once('build:' + s.id, () => thumbs.mech(lookOf(sampleMech(s))));
+export const mechPhoto = (look: MechLook) => once(JSON.stringify(look), () => thumbs.mech(look));
+export const photo = (s: Sample) => mechPhoto(lookOf(sampleMech(s)));
 
 export interface Survey { plan: string; wide: string; half: number; base: Spot; portals: Spot[]; sites: Spot[] }
 /** Who is out there in the picture of each front. */

@@ -41,6 +41,10 @@ Menus work with a stick or D-pad, arrow keys, mouse or touch.
 
 [/dev](https://riftwright.stayputgames.com/dev) lists every front, alien, boss, quest, frame, part, upgrade and unlock, how they connect, and sample builds that use every part. It reads the game's own data and draws its pictures with the game's renderer. Nothing in the game links to it.
 
+## The best mechs
+
+[/best](https://riftwright.stayputgames.com/best) ranks the mechs that players keep in their Stay Put Games accounts by how far they got, and draws each with the parts it had then. Only the site's owner can see it, after signing in. The [studio's save store](https://github.com/michaeldrotar/stay-put-games#deploy-the-store) decides who that is.
+
 ## Counting visits and play
 
 [count.js](https://github.com/michaeldrotar/stay-put-games#count-visits-and-play) from stayputgames.com counts visits and play time without cookies, on the live site only. [`vercel.json`](vercel.json) passes `/ingest` on to PostHog, which keeps the counts. [`privacy/index.html`](privacy/index.html) tells players what is counted, so update it whenever that changes.
@@ -59,6 +63,7 @@ Three slots in the browser's local storage. Export and import codes are on the t
 | `src/render` | Three.js scenes, models and effects |
 | `src/ui` | Menus and battle HUD |
 | `src/site` | The homepage. [`shown.ts`](src/site/shown.ts) picks the mechs it shows and the parts visitors can build with |
+| `src/best` | The page that ranks players' mechs |
 | `src/dev` | The page that lists everything, and the sample builds |
 
 `npm test` runs the tests. `npm run balance -- gunner farm 1 2` has a bot play two whole runs with the Gunner on the farm at threat 1. After using a new icon name, run `npm run icons` and list the icon under its artist in [`public/third-party-notices.txt`](public/third-party-notices.txt).
