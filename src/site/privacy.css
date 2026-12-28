@@ -7,7 +7,3 @@
 .privacy p + p { margin-top: .8rem; }
 .privacy ul { list-style: square; padding-left: 1.2em; }
 .home { display: inline-flex; align-items: center; min-height: 2.8rem; font: 600 1.4rem var(--cond); }
-#counting { margin: 1.6rem 0 .8rem; }
-/* The button and what it says keep their place until the page knows them. */
-#counting[hidden] { visibility: hidden; }
-#counting-status:empty::before { content: 'Counting is on for this site in this browser.'; visibility: hidden; }
