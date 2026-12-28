@@ -2,34 +2,37 @@
  * Takes the homepage's pictures with the game's own renderer.
  *   npm i --no-save playwright ffmpeg-static
  *   npm run pictures                 writes public/media/home
- *   npm run pictures -- fronts       only these: garage, builder, crew, weld or fronts
+ *   npm run pictures -- fronts       only these: garage, crew, weld or fronts
  * Starts its own server and uses the installed Chrome.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MAPS } from '../src/data/maps'
-import { ARMS, CREW, CROP, HEADS, LEGS, STAGE, WELD } from '../src/site/shown'
+import { PAINTS } from '../src/data/projects'
+import { SAMPLES } from '../src/dev/builds'
+import { CREW, CROP, GARAGE, STAGE, WELD, YOURS } from '../src/site/shown'
 
 type Look = { chassis: string; paint: number; parts: Record<string, string> }
-const RIVET = (head: string, arms: string, legs: string): Look => ({ chassis: 'rivet', paint: 1, parts: { head, armL: arms, armR: arms, shoL: 'missilepod', back: 'fixer', legs } })
+const sample = (id: string): Look => { const s = SAMPLES.find((x) => x.id === id)!; return { chassis: s.chassis, paint: SAMPLES.indexOf(s) % PAINTS.length, parts: s.parts } }
 const full: Record<string, string> = { legs: 'raptor', armL: 'pilefist', armR: 'harpoon', shoR: 'warhorn', head: 'ramskull' }
-const looks = HEADS.flatMap((h) => ARMS.flatMap((a) => LEGS.map((l) => ({ name: `builder/${h.id}-${a.id}-${l.id}`, look: RIVET(h.id, a.id, l.id) }))))
 
 const JOBS: Record<string, () => Promise<void>> = {
-  garage: () => take([{ name: 'garage', look: null }], { ...STAGE, crop: null, x: 0.66 }),
-  builder: () => take(looks, { ...STAGE, crop: CROP, x: 0.66 }),
+  garage: async () => {
+    await take([{ name: 'garage/empty', look: null }], { ...STAGE, crop: null, x: 0.66 })
+    await take(GARAGE.map(({ id }) => ({ name: `garage/${id}`, look: sample(id) })), { ...STAGE, crop: CROP, x: 0.66 })
+  },
   weld: () => take(Array.from({ length: WELD + 1 }, (_, i) => ({ name: `weld/${i}`, look: { chassis: 'pugil', paint: 3, parts: Object.fromEntries(Object.entries(full).slice(0, i + 1)) } })), { w: 1120, h: 840, crop: null, x: 0.5 }),
   crew: async () => {
     const page = await open()
-    for (const id of CREW) save(`crew/${id}`, await page.evaluate(async (id: string) => {
+    for (const [name, id] of [...CREW.map((id) => [id, id]), ['yours', YOURS]]) save(`crew/${name}`, await page.evaluate(async ({ id, dark }) => {
       const load = (path: string): Promise<any> => import(path)
       const [{ SAMPLES }, { sampleMech }, { lookOf }] = await Promise.all([load('/src/dev/builds.ts'), load('/src/dev/mechs.ts'), load('/src/render/mech.ts')])
       const img = new Image(); img.src = (window as any).game.G.thumbs.mech(lookOf(sampleMech(SAMPLES.find((s: any) => s.id === id)))); await img.decode()
       // The game's portraits are lit for dark menus. The homepage shows them on yellow.
-      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), g = c.getContext('2d')!; g.filter = 'brightness(.72) contrast(1.35) saturate(1.5)'; g.drawImage(img, 0, 0)
+      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), g = c.getContext('2d')!; g.filter = dark ? 'brightness(0)' : 'brightness(.72) contrast(1.35) saturate(1.5)'; g.drawImage(img, 0, 0)
       return c.toDataURL('image/webp', 0.86)
-    }, id))
+    }, { id, dark: name === 'yours' }))
     await page.close()
   },
   fronts: async () => {
@@ -60,7 +63,7 @@ async function take(shots: { name: string; look: Look | null }[], at: { w: numbe
     const [x, y, cw, ch] = at.crop ?? [0, 0, at.w, at.h], c = Object.assign(document.createElement('canvas'), { width: cw, height: ch }), g = c.getContext('2d')!, k = gfx.canvas.width / at.w
     g.imageSmoothingQuality = 'high'; g.drawImage(gfx.canvas, x * k, y * k, cw * k, ch * k, 0, 0, cw, ch)
     return c.toDataURL('image/webp', 0.8)
-  }, { look, at, tall: look?.chassis === 'pugil' ? { ...look, parts: full } : RIVET('oracle', 'breaker', 'spiderkit') }))
+  }, { look, at, tall: look?.chassis === 'pugil' ? { ...look, parts: full } : sample('four-hands') }))
   await page.close()
 }
 
