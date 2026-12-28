@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { skyEnv } from './env';
 
 export type Quality = 'low' | 'medium' | 'high';
 const GRADE = {
@@ -32,9 +33,5 @@ export class Gfx {
   /** Lowers internal resolution when frames run long, so combat stays responsive. */
   pace(ms: number) { if (!this.auto || document.hidden) return; this.slow = this.slow * 0.97 + (ms > 21 ? 1 : 0) * 0.03; if (this.slow > 0.6 && this.scale > 0.6) { this.scale = Math.max(0.6, this.scale - 0.15); this.slow = 0; this.resize(); } }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, dt: number) { const a = this.w / this.h; if (Math.abs(cam.aspect - a) > 1e-3) { cam.aspect = a; cam.updateProjectionMatrix(); } this.pass.scene = scene; this.pass.camera = cam; this.r.info.reset(); this.comp.render(dt); }
-  /** Small gradient sky used for reflections on metal. */
-  env(sky: string, ground: string, sun: string): THREE.Texture {
-    const s = new THREE.Scene(); const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(sky) }, b: { value: new THREE.Color(ground) }, c: { value: new THREE.Color(sun) } }, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;uniform vec3 a,b,c;void main(){vec3 d=normalize(p);vec3 k=mix(b*.5,a*1.15,smoothstep(-.15,.45,d.y));k+=c*5.*smoothstep(.93,.985,dot(d,normalize(vec3(.45,.7,.55))));k+=c*1.3*smoothstep(.8,1.,dot(d,normalize(vec3(-.7,.35,-.5))));gl_FragColor=vec4(k,1.);}' });
-    s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), m)); const t = this.pm.fromScene(s, 0.02).texture; m.dispose(); return t;
-  }
+  env(sky: string, ground: string, sun: string) { return skyEnv(this.pm, sky, ground, sun); }
 }
