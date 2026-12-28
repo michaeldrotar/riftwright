@@ -16,6 +16,7 @@ import { QUEST_AT, RUN } from '../sim/director';
 import { abilityTraits, armTraits, type Card } from '../sim/draft';
 import type { Fx, SayWho } from '../sim/unit';
 import { DT, FAILING, World, idle } from '../sim/world';
+import { fielded, runOver, runStarted } from './counts';
 import { AB_KEYS, AbilityInfo, Btn, Icon, Key, conditionText, count } from './kit';
 import { Minimap, QUEST_ICON } from './minimap';
 import { menuAction, useBack, useFirstFocus } from './nav';
@@ -26,7 +27,7 @@ import { SettingsBox } from './title';
 /** One run on screen: input goes in, the simulation steps, and the readouts follow. */
 export class Battle {
   w: World; v: BattleView; paused = false; big = false; banner: { title: string; sub?: string; tone: string; t: number } | null = null; line: SayWho | null = null; hint = '';
-  private acc = 0; private press = idle(); private map: Minimap; private over: Overlay; private root: HTMLElement | null = null; private els = new Map<string, HTMLElement | null>(); private said = new WeakMap<HTMLElement, Record<string, string>>(); private lines: SayWho[] = []; private lineT = 0; private mapT = 0; private stick: { id: number; x: number; y: number; kx: number; ky: number } | null = null; private cursor: { x: number; y: number } | null = null; private off: (() => void)[] = []; private seen = ''; private gp = new THREE.Vector3(); private first: boolean; private low = false; private keepT = 0; private done = false;
+  private acc = 0; private press = idle(); private map: Minimap; private over: Overlay; private root: HTMLElement | null = null; private els = new Map<string, HTMLElement | null>(); private said = new WeakMap<HTMLElement, Record<string, string>>(); private lines: SayWho[] = []; private lineT = 0; private mapT = 0; private stick: { id: number; x: number; y: number; kx: number; ky: number } | null = null; private cursor: { x: number; y: number } | null = null; private off: (() => void)[] = []; private seen = ''; private gp = new THREE.Vector3(); private first: boolean; private low = false; private keepT = 0; private done = false; private quit = false;
   constructor(public mapId: string, public threat: number) {
     const s = G.save!; this.w = new World(activeMech(s), s, { map: mapId, threat, boss: bossFor(s, mapId), seed: (Math.random() * 2 ** 31) | 0 }); this.v = new BattleView(this.w, G.gfx); if (G.settings.reduced) this.v.intro = 0; this.v.onFx = (f) => this.fx(f); this.map = new Minimap(this.w); this.over = new Overlay(document.getElementById('over') as HTMLCanvasElement, this.w, this.v, this.map); this.first = G.settings.tips && !(s.count.runs ?? 0); input.setLayer('battle'); input.onAction = this.act; this.listen(); this.keep();
   }
@@ -47,7 +48,7 @@ export class Battle {
   private nudge(i: number) { const e = this.root?.querySelectorAll<HTMLElement>('.ab')[i], a = this.w.abs[i]; if (!e || !a) return; e.classList.remove('used', 'empty'); void e.offsetWidth; e.classList.add(a.charges > 0 ? 'used' : 'empty'); }
   pause() { if (this.paused || this.w.over || this.done) return; this.paused = true; this.big = false; this.stick = null; this.cursor = null; input.setLayer('menu'); input.onAction = menuAction; click('back'); refresh(); }
   resume = () => { if (!this.paused) return; this.paused = false; input.setLayer('battle'); input.onAction = this.act; click(); refresh(); };
-  abandon() { this.paused = false; this.w.over = 'dead'; this.finish(); }
+  abandon() { this.quit = true; this.paused = false; this.w.over = 'dead'; this.finish(); }
 
   /* ───────── events from the simulation ───────── */
   private fx(f: Fx) {
@@ -95,7 +96,8 @@ export class Battle {
   private finish() {
     if (this.done) return; this.done = true; const w = this.w;
     if (w.over === 'won') for (const d of w.drops) if (d.kind === 'mat' && d.v > 0) w.mats[d.mat!] = (w.mats[d.mat!] ?? 0) + d.v;
-    G.settled = settle(G.save!, this.result(w.over === 'won')); delete G.save!.run; persist(); battle = null; this.dispose(); go('result');
+    const run = this.result(w.over === 'won'); runOver(run, this.quit ? 'abandoned' : run.won ? 'won' : 'lost', fielded(G.save!), w.draft.active);
+    G.settled = settle(G.save!, run); delete G.save!.run; persist(); battle = null; this.dispose(); go('result');
   }
   /** Kept in the save while the fight goes on, so closing the tab is not a way out of it. */
   private result(won: boolean): RunResult {
@@ -105,7 +107,7 @@ export class Battle {
   dispose() { this.done = true; for (const f of this.off) f(); this.v.dispose(); const o = document.getElementById('over') as HTMLCanvasElement; o.width = o.height = 1; input.setLayer('menu'); input.onAction = menuAction; }
 }
 export let battle: Battle | null = null;
-export function startBattle(map: string, threat: number) { battle?.dispose(); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
+export function startBattle(map: string, threat: number) { battle?.dispose(); runStarted(G.save!, map, threat); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
 
 /* ───────── what is on screen ───────── */
 /** One notch for every level between the part's last reward and the next. */

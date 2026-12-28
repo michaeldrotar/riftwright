@@ -16,6 +16,7 @@ import { Bay } from './bay';
 import { Archive } from './archive';
 import { Projects, Training } from './growth';
 import { AlienPic, Btn, CostList, Icon, Key, MatIcon, Plate, Window, conditionText, thumb, count } from './kit';
+import { seen } from './counts';
 import { useBack, useFirstFocus, useTabs } from './nav';
 import { G, act, click, modal, refresh, tip, type Station } from './state';
 import { SettingsBox } from './title';
@@ -33,7 +34,7 @@ function syncHangar(s: Save) {
 }
 
 export function Home() {
-  const s = G.save!; syncHangar(s); const to = (id: Station) => { if (G.station === id) return; click('step'); goStation(id); };
+  const s = G.save!; syncHangar(s); const to = (id: Station) => { if (G.station === id) return; click('step'); seen(id); goStation(id); };
   useTabs((d) => to(STATIONS[(STATIONS.findIndex((x) => x.id === G.station) + d + STATIONS.length) % STATIONS.length].id));
   useBack(() => (G.station === 'deploy' ? modal(() => <SettingsBox quit />) : to('deploy'))); useFirstFocus(G.station);
   const V = { deploy: Deploy, bay: Bay, training: Training, projects: Projects, archive: Archive }[G.station]; const flag: Partial<Record<Station, boolean>> = { bay: s.fresh.length > 0, training: SKILLS.some((k) => canTrain(s, k.id)) };

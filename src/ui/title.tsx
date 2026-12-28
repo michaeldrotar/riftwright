@@ -8,15 +8,17 @@ import { STARTERS, activeMech, newSave, record, settle } from '../game/workshop'
 import { lookOf } from '../render/mech';
 import { clock } from '../core/util';
 import { input, type Action } from '../core/input';
+import { report } from '../core/report';
 import { audio } from '../audio/audio';
 import { G, click, go, modal, persist, setSettings } from './state';
 import { Btn, Icon, Plate, SLOT_ICON, Window, leave } from './kit';
+import { fielded, runOver } from './counts';
 import { goStation } from './home';
 import { useBack } from './nav';
 
 export const Logo = () => <h1 class="logo" aria-label="Riftwright"><span>RIFT</span><span>WRIGHT</span></h1>;
 /** A run left by closing the page is a run lost, but the crew has had time to gather every part. */
-export const enter = (s: Save) => { G.save = s; const run = s.run; G.settled = run ? settle(s, run, () => 1) : null; if (run) { delete s.run; persist(); } G.hangar?.setLineup([]); goStation('deploy'); go(run ? 'result' : 'home'); };
+export const enter = (s: Save) => { G.save = s; const run = s.run; if (run) runOver(run, 'closed', fielded(s)); G.settled = run ? settle(s, run, () => 1) : null; if (run) { delete s.run; persist(); } G.hangar?.setLineup([]); goStation('deploy'); go(run ? 'result' : 'home'); };
 let slot = 1;
 function Slots() {
   const saves = [1, 2, 3].map((n) => [n, loadSave(n)] as const), last = saves.find(([, s]) => s)?.[0] ?? 1; const fresh = (n: number) => { slot = n; modal(null); go('new'); };
@@ -34,7 +36,7 @@ const Credits = () => <div class="ask"><h2>Credits</h2><p>Icons from <a href="ht
 export function NewGame() {
   const [pick, set] = useState(0), [name, setName] = useState(''); const kits = useRef(STARTERS.map((k) => newSave(slot, k, ''))), kit = STARTERS[pick], s = kits.current[pick], b = computeBuild(s.mechs[0], s); const show = (i: number) => { set(i); if (G.hangar) G.hangar.lineupPick = i; };
   useEffect(() => { if (!G.hangar) return; G.hangar.lineupPick = 0; G.hangar.shot = 'lineup'; G.hangar.setMech(null); G.hangar.setLineup(kits.current.map((x) => lookOf(x.mechs[0]))); }, []); useBack(() => { click('back'); go('title'); });
-  const start = () => { click('build'); const x = newSave(slot, kit, name.trim() || 'Builder'); storeSave(x); enter(x); };
+  const start = () => { click('build'); const x = newSave(slot, kit, name.trim() || 'Builder'); storeSave(x); report('workshop_started', { kit: kit.name }); enter(x); };
   return <div class="newg" data-scope><header><h1>Choose your first mech</h1><p>It is only the first. Everything it can do, you can build again.</p></header><Window />
     <div class="kits">{STARTERS.map((k, i) => <button type="button" key={k.id} data-first={!i || undefined} class={i === pick ? 'on' : ''} aria-pressed={i === pick} onFocus={() => show(i)} onClick={() => { if (i === pick && input.device === 'pad') return start(); click(); show(i); }}><Icon n={k.icon} /><span><b>{k.name}</b><small>{k.role}</small></span></button>)}</div>
     <Plate class="kit"><div><p class="blurb">{kit.blurb}</p><p class="dim">{Math.round(b.hull)} hull, {Math.round(b.dps)} damage per second</p></div><ul>{Object.values(kit.parts).filter((p, i, a) => a.indexOf(p) === i).map((p) => <li key={p}><Icon n={PARTS[p].slot === 'mod' ? PARTS[p].icon : SLOT_ICON[PARTS[p].slot]} />{PARTS[p].name}{Object.values(kit.parts).filter((q) => q === p).length > 1 && ' x2'}</li>)}<li><Icon n="battle-mech" />{CHASSIS[kit.chassis].name} frame</li></ul><form onSubmit={(e) => { e.preventDefault(); start(); }}><label>Your callsign<input {...leave} maxLength={16} value={name} placeholder="Builder" onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label><div class="row"><Btn kind="ghost" snd="back" k="back" onClick={() => go('title')}>Back</Btn><Btn kind="go" big onClick={start}>Open the workshop</Btn></div></form></Plate></div>;

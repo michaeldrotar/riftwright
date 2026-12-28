@@ -12,11 +12,13 @@ import './ui/battle.css';
 import { h, render } from 'preact';
 import { audio } from './audio/audio';
 import { input } from './core/input';
+import { report } from './core/report';
 import { Gfx } from './render/gfx';
 import { HangarView } from './render/hangar';
 import { Thumbs } from './render/thumbs';
 import { App } from './ui/app';
 import { battle, startBattle } from './ui/battle';
+import { countLeaving } from './ui/counts';
 import { menuAction } from './ui/nav';
 import { G, applySettings, persist, refresh } from './ui/state';
 
@@ -34,6 +36,6 @@ async function boot() {
     G.gfx.work(!!battle); if (battle) { const b = battle; b.frame(dt); G.gfx.pace(ms); if (battle === b) G.gfx.render(b.v.scene, b.v.cam, dt); }
     else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam, dt); G.thumbs.tick(1); }
   };
-  requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
+  countLeaving(); requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }
-boot().catch((e) => { console.error(e); document.getElementById('ui')!.innerHTML = '<div style="padding:4rem;font:18px sans-serif"><h1>Riftwright could not start</h1><p>It needs a browser with WebGL 2 and hardware acceleration turned on.</p></div>'; });
+boot().catch((e) => { report('game_error', { error: 'Could not start' }); console.error(e); document.getElementById('ui')!.innerHTML = '<div style="padding:4rem;font:18px sans-serif"><h1>Riftwright could not start</h1><p>It needs a browser with WebGL 2 and hardware acceleration turned on.</p></div>'; });
