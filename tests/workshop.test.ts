@@ -48,6 +48,12 @@ describe('coming home', () => {
   });
   it('stays on the front it was fighting on, whatever else has opened', () => { const s = fresh(); settle(s, ran()); expect(mapOpen(s, 'mesa')).toBe(true); expect(lastFront(s).id).toBe('farm'); });
   it('meets the boss from the story first, then never the same one twice in a row', () => { const s = fresh(); expect(bossFor(s, 'farm', () => 0.9)).toBe('maw'); let last = 'maw'; for (const x of [0, 0.99, 0.5, 0.2, 0.8]) { settle(s, ran({ boss: last })); const next = bossFor(s, 'farm', () => x); expect(next).not.toBe(last); last = next; } });
+  it('remembers the run a mech got the furthest in, with the parts it had then', () => {
+    const s = fresh(), m = activeMech(s), parts = Object.fromEntries(Object.entries(m.parts).map(([k, i]) => [k, i!.def])), lose = (time: number, map = 'farm') => settle(s, ran({ won: false, bossDown: false, map, time }), () => 0.1);
+    lose(600); expect(m.best).toMatchObject({ map: 'farm', won: false, time: 600, kills: 900, parts }); expect(Object.values(m.parts).filter(Boolean).length).toBeLessThan(Object.keys(parts).length);
+    lose(300); expect(m.best!.time).toBe(600); lose(900); expect(m.best!.time).toBe(900); settle(s, ran()); expect(m.best!.won).toBe(true); lose(1100); expect(m.best!.won).toBe(true); settle(s, ran({ threat: 2 })); expect(m.best!.threat).toBe(2);
+    expect(activeMech(decode(JSON.stringify(s))!).best).toEqual(m.best);
+  });
   it('brings weapons back the way the fight left them', () => { const s = fresh(), m = activeMech(s); const r = settle(s, ran({ arms: { armL: 0, armR: 0.5, shoL: 1 } }), () => 0); expect(m.parts.armL!.dura).toBe(0); expect(r.broken).toEqual(['rivetgun']); expect(m.parts.armR!.dura).toBeLessThanOrEqual(0.5); expect(m.parts.shoL!.dura).toBeGreaterThan(0.9); });
   it('pays more on a harder front and at a higher threat', () => { const pay = (o: Partial<RunResult>) => settle(fresh(), ran(o)).valor; expect(pay({ map: 'mesa' })).toBeGreaterThan(pay({})); expect(pay({ threat: 2 })).toBeGreaterThan(pay({})); });
   it('breaks the mech after a loss and leaves some of its parts behind', () => {
