@@ -24,15 +24,6 @@ function screen(img: HTMLImageElement) {
 
 if ([1, 2, 3].some((n) => { try { return localStorage.getItem(`riftwright:slot${n}`) } catch { return false } })) $('note').textContent = 'Your workshop is right where you left it.'
 
-// The garage: the middle mech turns while it is on screen, until someone stops it. The picture stays when the video can't play.
-const turntable = $<HTMLVideoElement>('turntable'), spin = $('spin')
-let turning = !calm.matches, seen = false
-const turn = () => { if (turning && seen) turntable.play().catch(() => { }); else turntable.pause(); spin.classList.toggle('on', turning); spin.lastElementChild!.textContent = turning ? 'Stop the turntable' : 'Start the turntable' }
-turntable.addEventListener('playing', () => { turntable.classList.add('on') }, { once: true })
-spin.addEventListener('click', () => { turning = !turning; turn() }); calm.addEventListener('change', () => { turning = !calm.matches; turn() })
-new IntersectionObserver(([e]) => { seen = e.isIntersecting; turn() }).observe(turntable)
-spin.hidden = false
-
 // The yard: the game's own models, fetched shortly before they come into view.
 const yard = new IntersectionObserver(([e]) => {
   if (!e.isIntersecting) return

@@ -36,27 +36,26 @@ svg { width: 1.5rem; height: 1.5rem; flex: none; fill: currentColor; transition:
 .studio { position: absolute; z-index: 3; top: 0; left: 0; padding: .6rem calc(var(--side) - .5rem); }
 .studio a { display: inline-flex; align-items: center; min-height: 2.8rem; padding: 0 .5rem; font: 600 1.2rem var(--cond); }
 
-/* The garage. The video lies exactly over the picture. */
+/* The garage */
 .hero { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; }
 .stage { position: relative; aspect-ratio: 16 / 9; }
-.stage :is(img, video) { width: 100%; } .stage video { position: absolute; inset: 0; visibility: hidden; } .stage .on { visibility: visible; }
-#spin { position: absolute; right: .6rem; bottom: .6rem; min-width: 3rem; padding: 0; color: var(--bone); } #spin::before { background: rgba(18, 17, 14, .6); } #spin svg { width: 1.1rem; height: 1.1rem; }
+.stage img { width: 100%; }
 .spark { position: absolute; z-index: 2; width: 14px; height: 4px; background: #ffc45e; pointer-events: none; }
 h1 { font-size: clamp(4rem, 23.5vw, 8rem); font-weight: 900; line-height: .8; color: var(--haz); }
 h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left: .33em; }
 .lede { font: 600 clamp(1.6rem, 2.6vw, 2.1rem)/1.15 var(--cond); margin: 1.5rem 0 .6rem; text-wrap: balance; }
 .pitch .play { margin: 1.5rem 0 .9rem; } .note { color: var(--dim); font-size: 1.05rem; }
-@media (max-width: 1099px) {
+@media (max-width: 699px) {
   .pitch { position: relative; z-index: 2; padding: 4.6rem var(--side) 0; }
   .floor { position: relative; margin-top: -1.6rem; overflow: hidden; } .floor::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 4rem; background: linear-gradient(var(--ink), transparent); } .stage { --w: max(100cqw, min(164cqw, 68rem)); width: var(--w); left: max(100cqw - var(--w), 50cqw - .69 * var(--w)); }
 }
-@media (min-width: 1100px) {
-  .hero { --h: clamp(36rem, min(100svh, 60vw), 62rem); height: var(--h); }
-  .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(18, 17, 14, .93), rgba(18, 17, 14, .84) calc(var(--side) + min(29rem, 33cqw)), transparent calc(var(--side) + min(37rem, 45cqw))); }
+@media (min-width: 700px) {
+  .hero { --h: clamp(40rem, 100svh, 62rem); height: var(--h); }
+  .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(18, 17, 14, .93), rgba(18, 17, 14, .84) calc(var(--side) + clamp(19rem, 33cqw, 29rem)), transparent calc(var(--side) + clamp(24rem, 45cqw, 37rem))); }
   .floor { position: absolute; inset: 0; z-index: -2; }
-  .stage { --w: max(100cqw, var(--h) * 16 / 9); position: absolute; width: var(--w); top: calc((var(--h) - var(--w) * 9 / 16) / 2); left: max(100cqw - var(--w), min(0px, 68cqw - .69 * var(--w))); }
-  .pitch { position: absolute; left: var(--side); top: 50%; translate: 0 -50%; width: min(29rem, 33cqw); }
-  h1 { font-size: min(9cqw, 8.6rem); }
+  .stage { --w: max(100cqw, var(--h) * 16 / 9); position: absolute; width: var(--w); top: calc((var(--h) - var(--w) * 9 / 16) / 2); left: max(100cqw - var(--w), min(0px, max(68cqw, 30rem) - .69 * var(--w))); }
+  .pitch { position: absolute; left: var(--side); top: 50%; translate: 0 -50%; width: clamp(19rem, 33cqw, 29rem); }
+  h1 { font-size: clamp(5.2rem, 9cqw, 8.6rem); }
 }
 
 /* Painted yellow */
@@ -88,7 +87,7 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 /* The front */
 .reel { position: relative; margin-top: 2.6rem; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
 .reel video { width: 100%; clip-path: polygon(2rem 0, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 2rem); }
-.reel button { position: absolute; left: 1rem; bottom: 1rem; } :is(.reel, #spin) .stop, :is(.reel, #spin).on .go { display: none; } :is(.reel, #spin).on .stop { display: inline; }
+.reel button { position: absolute; left: 1rem; bottom: 1rem; } .reel .stop, .reel.on .go { display: none; } .reel.on .stop { display: inline; }
 .shift { display: flex; margin-top: 2rem; padding-top: 1.7rem; background: repeating-linear-gradient(-45deg, var(--haz) 0 .7rem, var(--ink) .7rem 1.4rem) top / 100% 1rem no-repeat; font: 600 1.2rem/1.2 var(--cond); }
 .shift li { flex: 1; } .shift li:nth-child(1) { flex: 1; } .shift b { display: block; font: 800 1.9rem/1 var(--stencil); color: var(--haz); }
 .radio { font: 800 clamp(2rem, 4vw, 3.2rem)/.95 var(--stencil); text-transform: uppercase; margin-top: clamp(3.5rem, 8vw, 6rem); text-wrap: balance; } .radio + p { margin-top: .8rem; font-size: 1.2rem; }
