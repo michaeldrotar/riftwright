@@ -19,7 +19,7 @@ const JOBS: Record<string, () => Promise<void>> = {
   /** Three mechs in the workshop. */
   garage: async () => {
     const w = 1920, h = 1080, page = await open({ w, h }, 1)
-    save('garage', await page.evaluate(async ({ w, h }) => {
+    save('garage', await page.evaluate(async ({ w, h }: { w: number; h: number }) => {
       const load = (path: string): Promise<any> => import(path), win = window as any, { gfx, hangar } = win.game.G
       const [{ newMech, makePart }, { lookOf }, { SAMPLES }] = await Promise.all([load('/src/game/workshop.ts'), load('/src/render/mech.ts'), load('/src/dev/builds.ts')])
       const look = (id: string, paint: number) => { const s = SAMPLES.find((x: any) => x.id === id), m = newMech(s.chassis, '', paint); for (const k in m.parts) m.parts[k] = s.parts[k] ? makePart(s.parts[k]) : null; return lookOf(m) }
