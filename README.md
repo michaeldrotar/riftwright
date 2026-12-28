@@ -58,7 +58,7 @@ Three slots in the browser's local storage. Export and import codes are on the t
 | `src/sim` | The run itself, free of DOM and rendering |
 | `src/render` | Three.js scenes, models and effects |
 | `src/ui` | Menus and battle HUD |
-| `src/site` | The homepage |
+| `src/site` | The homepage. [`shown.ts`](src/site/shown.ts) picks the mechs it shows and the parts visitors can build with |
 | `src/dev` | The page that lists everything, and the sample builds |
 
 `npm test` runs the tests. `npm run balance -- gunner farm 1 2` has a bot play two whole runs with the Gunner on the farm at threat 1. After using a new icon name, run `npm run icons` and list the icon under its artist in [`public/third-party-notices.txt`](public/third-party-notices.txt).

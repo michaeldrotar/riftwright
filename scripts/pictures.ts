@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { MAPS } from '../src/data/maps'
 import { PAINTS } from '../src/data/projects'
 import { SAMPLES } from '../src/dev/builds'
-import { CREW, CROP, GARAGE, STAGE, WELD, YOURS } from '../src/site/shown'
+import { CREW, CROP, GARAGE, STAGE, WELD } from '../src/site/shown'
 
 type Look = { chassis: string; paint: number; parts: Record<string, string> }
 const sample = (id: string): Look => { const s = SAMPLES.find((x) => x.id === id)!; return { chassis: s.chassis, paint: SAMPLES.indexOf(s) % PAINTS.length, parts: s.parts } }
@@ -25,14 +25,14 @@ const JOBS: Record<string, () => Promise<void>> = {
   weld: () => take(Array.from({ length: WELD + 1 }, (_, i) => ({ name: `weld/${i}`, look: { chassis: 'pugil', paint: 3, parts: Object.fromEntries(Object.entries(full).slice(0, i + 1)) } })), { w: 1120, h: 840, crop: null, x: 0.5 }),
   crew: async () => {
     const page = await open()
-    for (const [name, id] of [...CREW.map((id) => [id, id]), ['yours', YOURS]]) save(`crew/${name}`, await page.evaluate(async ({ id, dark }) => {
+    for (const id of CREW) save(`crew/${id}`, await page.evaluate(async (id: string) => {
       const load = (path: string): Promise<any> => import(path)
       const [{ SAMPLES }, { sampleMech }, { lookOf }] = await Promise.all([load('/src/dev/builds.ts'), load('/src/dev/mechs.ts'), load('/src/render/mech.ts')])
       const img = new Image(); img.src = (window as any).game.G.thumbs.mech(lookOf(sampleMech(SAMPLES.find((s: any) => s.id === id)))); await img.decode()
       // The game's portraits are lit for dark menus. The homepage shows them on yellow.
-      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), g = c.getContext('2d')!; g.filter = dark ? 'brightness(0)' : 'brightness(.72) contrast(1.35) saturate(1.5)'; g.drawImage(img, 0, 0)
+      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), g = c.getContext('2d')!; g.filter = 'brightness(.72) contrast(1.35) saturate(1.5)'; g.drawImage(img, 0, 0)
       return c.toDataURL('image/webp', 0.86)
-    }, { id, dark: name === 'yours' }))
+    }, id))
     await page.close()
   },
   fronts: async () => {

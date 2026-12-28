@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { BOSSES } from '../src/data/bosses'
 import { MAPS } from '../src/data/maps'
-import { CHASSIS_LIST, PART_LIST } from '../src/data/parts'
+import { CHASSIS, CHASSIS_LIST, PARTS, PART_LIST } from '../src/data/parts'
 import { SAMPLES } from '../src/dev/builds'
-import { CREW, GARAGE, WELD } from '../src/site/shown'
+import { CREW, GARAGE, SHELF, WELD, first, shelf } from '../src/site/shown'
 import { ICONS } from '../src/ui/icons.gen'
 
 const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8').replace(/<link rel="stylesheet".*>/, ''), 'text/html')
@@ -25,7 +25,7 @@ it('says what is true of the game', () => {
   const warnings = Object.values(BOSSES).map((b) => `“${b.warn.text}”`)
   expect([...page.querySelectorAll('.fronts p')].map((e) => e.textContent!).filter((t) => !warnings.includes(t))).toEqual([])
   expect(GARAGE.filter((m) => SAMPLES.find((s) => s.id === m.id)?.name !== m.name)).toEqual([])
-  expect([...page.querySelectorAll('.crew h3')].map((e) => e.textContent)).toEqual([...CREW.map((id) => SAMPLES.find((s) => s.id === id)!.name), 'Your name here'])
+  expect([...page.querySelectorAll('.crew h3')].map((e) => e.textContent)).toEqual(CREW.map((id) => SAMPLES.find((s) => s.id === id)!.name))
   expect($('built').textContent).toBe(`${GARAGE[0].name} ${GARAGE[0].text}`)
 })
 it('counts every full mech once, whatever order its mods are in', () => {
@@ -37,8 +37,12 @@ it('counts every full mech once, whatever order its mods are in', () => {
   })
   expect(page.querySelector('.count b')!.textContent).toBe(mechs.reduce((a, b) => a + b).toLocaleString('en-US'))
 })
+it('lets visitors put a part of the right kind on every mount, and starts pairs out different', () => {
+  for (const { key, type } of SHELF.frame.flatMap((f) => CHASSIS[f].slots).filter((s) => s.type !== 'mod')) expect(shelf(key).map((id) => PARTS[id]?.slot), key).toEqual(shelf(key).map(() => type))
+  for (const f of SHELF.frame) for (const kind of ['head', 'arm', 'sho', 'back']) { const parts = CHASSIS[f].slots.filter((s) => s.key.startsWith(kind)).map((s) => first(s.key)); expect(new Set(parts).size, f + kind).toBe(parts.length); expect(parts).not.toContain(undefined) }
+})
 it('leads to the game', () => {
-  expect([...page.querySelectorAll('a.play')].map((a) => a.getAttribute('href'))).toEqual(['/play', '/play'])
+  expect([...page.querySelectorAll('a.play')].map((a) => a.getAttribute('href'))).toEqual(['/play', '/play', '/play'])
 })
 it('credits every icon in the notices it links to', () => {
   const path = page.querySelector('.end a[href$=".txt"]')!.getAttribute('href')!

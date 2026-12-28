@@ -40,6 +40,14 @@ another.addEventListener('click', () => {
   })
 })
 
+// The yard: the game's own models, fetched shortly before they come into view.
+const yard = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting) return
+  yard.disconnect()
+  import('./yard').then((m) => m.openYard({ calm, sparks })).catch((e) => { console.warn('The builder is off:', e); $('yours').hidden = true })
+}, { rootMargin: '1200px 0px' })
+yard.observe($('yours'))
+
 // The clip plays while it is pointed at, while its button has focus, or in the middle of a touch screen.
 const clip = $<HTMLVideoElement>('clip'), roll = $('roll'), reel = $('reel')
 const say = () => { reel.classList.toggle('on', !clip.paused); roll.lastElementChild!.textContent = clip.paused ? 'Play clip' : 'Pause clip' }
