@@ -3,15 +3,20 @@
 @import '@fontsource/barlow/latin-600.css';
 @import '@fontsource/barlow-condensed/latin-600.css';
 
+/* What shows until the fonts arrive, made as wide and as tall as they are, so that nothing moves. */
+@font-face { font-family: 'Stencil stand-in'; font-weight: 100 900; src: local('Arial'), local('Roboto'); size-adjust: 74%; ascent-override: 133.8%; descent-override: 28.4%; line-gap-override: 0%; }
+@font-face { font-family: 'Barlow stand-in'; font-weight: 100 900; src: local('Arial'), local('Roboto'); size-adjust: 96.5%; ascent-override: 103.7%; descent-override: 20.7%; line-gap-override: 0%; }
+@font-face { font-family: 'Condensed stand-in'; font-weight: 100 900; src: local('Arial'), local('Roboto'); size-adjust: 79.5%; ascent-override: 125.8%; descent-override: 25.2%; line-gap-override: 0%; }
+
 :root {
   --ink: #12110e; --plate: #24221c; --bone: #e9e0c9; --dim: #b9af98; --haz: #f2b622;
-  --stencil: 'Big Shoulders Stencil Variable', Impact, sans-serif; --cond: 'Barlow Condensed', 'Barlow', sans-serif;
+  --stencil: 'Big Shoulders Stencil Variable', 'Stencil stand-in', Impact, sans-serif; --cond: 'Barlow Condensed', 'Condensed stand-in', 'Barlow', sans-serif;
   --cut: polygon(.7rem 0, 100% 0, 100% calc(100% - .7rem), calc(100% - .7rem) 100%, 0 100%, 0 .7rem);
   --side: max(clamp(1.1rem, 5vw, 5rem), 50vw - 41rem); --spring: .22s cubic-bezier(.3, 1.8, .5, 1);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--ink); -webkit-text-size-adjust: 100%; }
-body { font: 500 1.15rem/1.5 'Barlow', system-ui, sans-serif; color: var(--bone); overflow-x: clip; -webkit-font-smoothing: antialiased; }
+body { font: 500 1.15rem/1.5 'Barlow', 'Barlow stand-in', system-ui, sans-serif; color: var(--bone); overflow-x: clip; -webkit-font-smoothing: antialiased; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 img, video { display: block; max-width: 100%; height: auto; }
 ul, ol { list-style: none; }
@@ -33,9 +38,6 @@ blockquote footer { margin-top: .6rem; font: 600 1.1rem var(--cond); }
 .play:active, button:active { scale: .92; }
 svg { width: 1.5rem; height: 1.5rem; flex: none; fill: currentColor; transition: transform var(--spring); } .play svg { width: 1.9rem; height: 1.9rem; }
 
-.studio { position: absolute; z-index: 3; top: 0; left: 0; padding: .6rem calc(var(--side) - .5rem); }
-.studio a { display: inline-flex; align-items: center; min-height: 2.8rem; padding: 0 .5rem; font: 600 1.2rem var(--cond); }
-
 /* The garage */
 .hero { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; }
 .stage { position: relative; aspect-ratio: 16 / 9; }
@@ -50,7 +52,7 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
   .floor { position: relative; margin-top: -1.6rem; overflow: hidden; } .floor::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 4rem; background: linear-gradient(var(--ink), transparent); } .stage { --w: max(100cqw, min(164cqw, 68rem)); width: var(--w); left: max(100cqw - var(--w), 50cqw - .69 * var(--w)); }
 }
 @media (min-width: 700px) {
-  .hero { --h: clamp(40rem, 100svh, 62rem); height: var(--h); }
+  .hero { --h: clamp(40rem, 100svh - 32px, 62rem); height: var(--h); }
   .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(18, 17, 14, .93), rgba(18, 17, 14, .84) calc(var(--side) + clamp(19rem, 33cqw, 29rem)), transparent calc(var(--side) + clamp(24rem, 45cqw, 37rem))); }
   .floor { position: absolute; inset: 0; z-index: -2; }
   .stage { --w: max(100cqw, var(--h) * 16 / 9); position: absolute; width: var(--w); top: calc((var(--h) - var(--w) * 9 / 16) / 2); left: max(100cqw - var(--w), min(0px, max(68cqw, 30rem) - .69 * var(--w))); }
@@ -69,7 +71,7 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 
 /* Yours. The mech is drawn on a see-through canvas, straight onto the yellow. */
 .yours { background: var(--haz); color: var(--ink); overflow-x: clip; } .yours :focus-visible { outline-color: var(--ink); }
-.yours .in { display: grid; grid-template: "yard how" auto "yard kit" 1fr / 1fr 1.1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); padding-top: 0; } .how { grid-area: how; } .yard { grid-area: yard; align-self: start; position: sticky; top: 1rem; } .stand { position: relative; } .kit { grid-area: kit; container-type: inline-size; }
+.yours .in { display: grid; grid-template: "yard how" auto "yard kit" 1fr / 1fr 1.1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); padding-top: 0; } .how { grid-area: how; } .yard { grid-area: yard; align-self: start; position: sticky; top: calc(32px + 1rem); } .stand { position: relative; } .kit { grid-area: kit; container-type: inline-size; }
 .show { width: 100%; height: clamp(24rem, 50vw, min(44rem, 100svh - 8rem)); touch-action: pan-y; cursor: grab; } .show:active { cursor: grabbing; } .show canvas { display: block; width: 100%; height: 100%; filter: contrast(1.12) saturate(1.25); } .turn { position: absolute; right: 0; bottom: 0; }
 #plate { width: 100%; margin-top: .6rem; padding: .3rem .5rem; border: 0; border-bottom: .3rem solid; border-radius: 0; background: none; color: inherit; font: 800 clamp(2rem, 4vw, 3.2rem)/1.1 var(--stencil); text-align: center; text-transform: uppercase; } #plate::placeholder { color: inherit; opacity: .72; }
 .yours button { color: var(--bone); } .yours button::before, .yours .play::before { background: var(--ink); } .yours .play { color: var(--haz); margin-top: 1.4rem; } .earn { margin-top: 1.2rem; }
@@ -114,7 +116,7 @@ h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left
 }
 @media (min-width: 700px) and (max-width: 1099px) { .fronts { display: grid; grid-template-columns: 1fr 1fr; } }
 @media (max-width: 799px) {
-  .yours .in { display: block; } .show { height: min(22rem, 40svh); } .yard { position: sticky; top: 0; z-index: 2; margin: 1rem 0; padding-bottom: .8rem; background: var(--haz); } .kit :is(button, a) { scroll-margin-top: calc(min(22rem, 40svh) + 5rem); } .dice svg { width: 3.6rem; height: 4.1rem; }
+  .yours .in { display: block; } .show { height: min(22rem, 40svh); } .yard { position: sticky; top: 32px; z-index: 2; margin: 1rem 0; padding-bottom: .8rem; background: var(--haz); } .kit :is(button, a) { scroll-margin-top: calc(min(22rem, 40svh) + 5rem); } .dice svg { width: 3.6rem; height: 4.1rem; }
   .crew { grid-template-columns: 1fr 1fr; } .weld .in { grid-template-columns: 1fr; }
   .shift { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 1rem; }
 }
