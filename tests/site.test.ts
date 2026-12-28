@@ -15,7 +15,7 @@ const has = (path: string) => existsSync('public' + path)
 
 it('has every picture it shows', () => {
   expect(Array.from({ length: WELD + 1 }, (_, i) => `/media/home/weld/${i}.webp`).filter((p) => !has(p))).toEqual([])
-  expect([...page.querySelectorAll('img, .stage video')].map((i) => i.getAttribute('src')!).filter((p) => !has(p))).toEqual([])
+  expect([...page.querySelectorAll('img')].map((i) => i.getAttribute('src')!).filter((p) => !has(p))).toEqual([])
 })
 it('says what is true of the game', () => {
   expect(text).toContain(`one of ${CHASSIS_LIST.length} frames and fill it from ${PART_LIST.length} parts`)

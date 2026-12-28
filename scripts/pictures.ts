@@ -1,11 +1,10 @@
 /**
- * Takes the homepage's pictures, and the video of its garage, with the game's own renderer.
- *   npm i --no-save playwright ffmpeg-static
+ * Takes the homepage's pictures with the game's own renderer.
+ *   npm i --no-save playwright
  *   npm run pictures                 writes public/media/home
  *   npm run pictures -- fronts       only these: garage, crew, weld or fronts
  * Starts its own server and uses the installed Chrome.
  */
-import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,15 +12,14 @@ import { MAPS } from '../src/data/maps'
 import { PAINTS } from '../src/data/projects'
 import { CREW, WELD } from '../src/site/shown'
 
-const SCREEN = [1920, 1080]
 type Look = { chassis: string; paint: number; parts: Record<string, string> }
 const full: Record<string, string> = { legs: 'raptor', armL: 'pilefist', armR: 'harpoon', shoR: 'warhorn', head: 'ramskull' }
 
 const JOBS: Record<string, () => Promise<void>> = {
-  /** Three mechs in the workshop. The video is one turn of the turntable with everything else standing still, so it starts over without a jump. */
+  /** Three mechs in the workshop. */
   garage: async () => {
-    const [w, h] = SCREEN, page = await open({ w, h }, 1)
-    await page.evaluate(async ({ w, h }) => {
+    const w = 1920, h = 1080, page = await open({ w, h }, 1)
+    save('garage', await page.evaluate(async ({ w, h }) => {
       const load = (path: string): Promise<any> => import(path), win = window as any, { gfx, hangar } = win.game.G
       const [{ newMech, makePart }, { lookOf }, { SAMPLES }] = await Promise.all([load('/src/game/workshop.ts'), load('/src/render/mech.ts'), load('/src/dev/builds.ts')])
       const look = (id: string, paint: number) => { const s = SAMPLES.find((x: any) => x.id === id), m = newMech(s.chassis, '', paint); for (const k in m.parts) m.parts[k] = s.parts[k] ? makePart(s.parts[k]) : null; return lookOf(m) }
@@ -36,15 +34,9 @@ const JOBS: Record<string, () => Promise<void>> = {
       })
       for (let i = 0; i < 240; i++) hangar.update(1 / 60, true) // sparks, dust and joints settle
       hangar.pulse.clear(); hangar.key.intensity = 115
-      win.shoot = (turn: number, type: string) => { hangar.userYaw = turn * Math.PI * 2; hangar.update(0, true); gfx.render(hangar.scene, hangar.cam, 0); return gfx.canvas.toDataURL(type, type === 'image/webp' ? 0.82 : 0.97) }
-    }, { w, h })
-    save('garage', await page.evaluate(() => (window as any).shoot(0, 'image/webp')))
-    // @ts-ignore Installed only when taking pictures.
-    const ffmpeg: string = (await import('ffmpeg-static')).default, tag = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
-    const film = spawn(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-vf', 'scale=out_range=tv:out_color_matrix=bt709', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '29', '-pix_fmt', 'yuv420p', ...tag, '-movflags', '+faststart', join(root, 'public/media/home/garage.mp4')], { stdio: ['pipe', 'inherit', 'inherit'] })
-    const done = new Promise((ok) => film.on('close', ok)), frames = 30 * 24
-    for (let i = 0; i < frames; i += 10) for (const f of await page.evaluate(({ i, frames }) => Array.from({ length: 10 }, (_, k) => (window as any).shoot((i + k) / frames, 'image/jpeg')), { i, frames })) film.stdin.write(Buffer.from(f.split(',')[1], 'base64'))
-    film.stdin.end(); if (await done) throw new Error('The garage video failed.'); console.log('garage video'); await page.close()
+      hangar.update(0, true); gfx.render(hangar.scene, hangar.cam, 0); return gfx.canvas.toDataURL('image/webp', 0.82)
+    }, { w, h }))
+    await page.close()
   },
   weld: () => take(Array.from({ length: WELD + 1 }, (_, i) => ({ name: `weld/${i}`, look: { chassis: 'pugil', paint: 3, parts: Object.fromEntries(Object.entries(full).slice(0, i + 1)) } })), { w: 1120, h: 840 }),
   crew: async () => {
