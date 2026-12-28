@@ -20,6 +20,8 @@ export function decode(t: string): Save | null { try { const s = JSON.parse(t); 
 /** The previous good copy is kept, so an interrupted write never costs a workshop. */
 export const storeSave = (s: Save) => { const k = `slot${s.slot}`, prev = read(k); const ok = write(k, encode(s)); if (ok && prev) write(k + ':bak', prev); return ok; };
 export const loadSave = (slot: number): Save | null => decode(read(`slot${slot}`) ?? '') ?? decode(read(`slot${slot}:bak`) ?? '');
+/** A slot just as it is stored: null when it is empty, undefined when this version of the game can't read it. */
+export const slotText = (slot: number): string | null | undefined => { const both = [read(`slot${slot}`), read(`slot${slot}:bak`)]; return both.find((t) => t && decode(t)) ?? (both.some(Boolean) ? undefined : null); };
 export const eraseSave = (slot: number) => { try { localStorage.removeItem(`${KEY}:slot${slot}`); localStorage.removeItem(`${KEY}:slot${slot}:bak`); } catch { /* storage unavailable */ } };
 export const exportCode = (s: Save) => 'RW1.' + btoa(unescape(encodeURIComponent(encode(s))));
 export const importCode = (t: string): Save | null => { try { const b = t.trim(); return b.startsWith('RW1.') ? decode(decodeURIComponent(escape(atob(b.slice(4))))) : null; } catch { return null; } };

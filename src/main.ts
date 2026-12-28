@@ -20,6 +20,7 @@ import { App } from './ui/app';
 import { battle, startBattle } from './ui/battle';
 import { countLeaving } from './ui/counts';
 import { menuAction } from './ui/nav';
+import { startOnline } from './ui/online';
 import { G, applySettings, persist, refresh } from './ui/state';
 
 const view = document.getElementById('view') as HTMLCanvasElement;
@@ -36,6 +37,6 @@ async function boot() {
     G.gfx.work(!!battle); if (battle) { const b = battle; b.frame(dt); G.gfx.pace(ms); if (battle === b) G.gfx.render(b.v.scene, b.v.cam, dt); }
     else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam, dt); G.thumbs.tick(1); }
   };
-  countLeaving(); requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
+  countLeaving(); requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }
 boot().catch((e) => { report('game_error', { error: 'Could not start' }); console.error(e); document.getElementById('ui')!.innerHTML = '<div style="padding:4rem;font:18px sans-serif"><h1>Riftwright could not start</h1><p>It needs a browser with WebGL 2 and hardware acceleration turned on.</p></div>'; });

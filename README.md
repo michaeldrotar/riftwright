@@ -62,6 +62,8 @@ The game adds these events through [`src/core/report.ts`](src/core/report.ts). E
 
 Three slots in the browser's local storage. Export and import codes are on the title screen. Saves from the game’s old address, michaeldrotar.com/riftwright, arrive through [`src/moved.ts`](src/moved.ts), which both the homepage and the game load first.
 
+Players who sign in also keep them in their [Stay Put Games account](https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account), through [`src/ui/online.tsx`](src/ui/online.tsx). Sign-in only shows in browsers that have opened [`/play?account`](https://riftwright.stayputgames.com/play?account) once. To try it locally, run the studio site and its save store as that link describes, then start the game with `VITE_ACCOUNT` set to the address of the local `account.js`.
+
 ## Code
 
 | Path | Contents |
