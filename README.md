@@ -47,7 +47,16 @@ Menus work with a stick or D-pad, arrow keys, mouse or touch.
 
 ## Counting visits and play
 
-[count.js](https://github.com/michaeldrotar/stay-put-games#count-visits-and-play) from stayputgames.com counts visits and play time without cookies, on the live site only. [`vercel.json`](vercel.json) passes `/ingest` on to PostHog, which keeps the counts. [`privacy/index.html`](privacy/index.html) tells players what is counted, so update it whenever that changes.
+[count.js](https://github.com/michaeldrotar/stay-put-games#count-visits-and-play) from stayputgames.com counts visits, play time, frame rate and errors without cookies, on the live site only. [`vercel.json`](vercel.json) passes `/ingest` on to PostHog, which keeps the counts. [`privacy/index.html`](privacy/index.html) tells players what is counted, so update it whenever that changes.
+
+The game adds these events through [`src/core/report.ts`](src/core/report.ts). Each also says how many seconds had been `played` since the page opened. Never send a name, a save or anything typed.
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `workshop_started` | A new workshop | `kit` |
+| `run_started` | A mech goes out | `front`, `threat`, `run` (its number), `fronts_won`, `frame`, `parts` |
+| `run_over` | A run ends | `front`, `threat`, `frame`, `parts`, `ended` (`won`, `lost`, `abandoned` or `closed`), `won`, `seconds`, `level`, `kills`, `quests`, `quests_won`, `boss`, `best_weapon`, `upgrades`, `synergies`. A run ended by closing the page is counted when the workshop is next opened. |
+| `game_left` | Leaving, from count.js | adds the `screen`, `fronts_won`, `opened` stations |
 
 ## Saves
 
