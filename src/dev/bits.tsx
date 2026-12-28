@@ -8,7 +8,7 @@ import type { Sample } from './builds';
 
 /** True from the moment something comes close to the screen. */
 export function useSeen() { const ref = useRef<HTMLDivElement>(null), [seen, set] = useState(false); useEffect(() => { const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { set(true); o.disconnect(); } }, { rootMargin: '500px' }); o.observe(ref.current!); return () => o.disconnect(); }, []); return [ref, seen] as const; }
-function Lazy({ make, class: c, icon, alt }: { make: () => Promise<string>; class: string; icon: string; alt: string }) { const [ref, seen] = useSeen(), [url, set] = useState(''); useEffect(() => { let on = true; if (seen) make().then((u) => on && set(u)); return () => { on = false; }; }, [seen]); return <span class={'pic ' + c} ref={ref}>{url ? <img src={url} alt={alt} /> : <Icon n={icon} />}</span>; }
+export function Lazy({ make, class: c, icon, alt }: { make: () => Promise<string>; class: string; icon: string; alt: string }) { const [ref, seen] = useSeen(), [url, set] = useState(''); useEffect(() => { let on = true; if (seen) make().then((u) => on && set(u)); return () => { on = false; }; }, [seen]); return <span class={'pic ' + c} ref={ref}>{url ? <img src={url} alt={alt} /> : <Icon n={icon} />}</span>; }
 export const Portrait = ({ k, icon, alt = '', class: c = '' }: { k: string; icon: string; alt?: string; class?: string }) => <Lazy key={k} make={() => portrait(k)} class={c} icon={icon} alt={alt} />;
 export const Photo = ({ s }: { s: Sample }) => <Lazy make={() => photo(s)} class="x-photo" icon="battle-mech" alt={s.name} />;
 
