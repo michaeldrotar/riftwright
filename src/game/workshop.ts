@@ -2,7 +2,7 @@ import { clamp, uid } from '../core/util';
 import { FAMILIES, TAGS, masteryLevel } from '../data/families';
 import { MATS, MAT_IDS, addCost, canPay, isFree, scale } from '../data/materials';
 import { bossesOf } from '../data/bosses';
-import { MAPS, MAX_THREAT, payOf } from '../data/maps';
+import { MAP, MAPS, MAX_THREAT, payOf } from '../data/maps';
 import { CHASSIS, CHASSIS_LIST, PARTS, PART_LIST } from '../data/parts';
 import { PAINTS, PROJECTS, type Project } from '../data/projects';
 import { SKILL, skillCost } from '../data/skills';
@@ -10,7 +10,7 @@ import { COMMS } from '../data/story';
 import { SYNERGIES, SYNERGY } from '../data/synergies';
 import type { Cost, Mat, SlotType, Tag } from '../data/types';
 import { computeBuild, markOf, skillMeta } from './build';
-import { MAX_MARK, SAVE_VERSION, type MapRecord, type Mech, type PartInst, type RunResult, type Save, type Settlement } from './model';
+import { MAX_MARK, SAVE_VERSION, type BestRun, type MapRecord, type Mech, type PartInst, type RunResult, type Save, type Settlement } from './model';
 
 /* ───────── new game ───────── */
 export interface StarterKit { id: string; name: string; role: string; blurb: string; chassis: string; parts: Record<string, string>; icon: string; paint: number }
@@ -114,8 +114,11 @@ export const lastFront = (s: Save) => MAPS.find((m) => m.id === s.front) ?? [...
 export function bossFor(s: Save, map: string, rnd = Math.random): string { const all = bossesOf(map), r = record(s, map); if (!r.wins) return all[0].id; const rest = all.filter((b) => b.id !== (r.last ?? all[0].id)); return rest[Math.floor(rnd() * rest.length)].id; }
 
 /* ───────── after a run ───────── */
+/** How far a run got: the share of the shift it lasted, or half as much again for a win, times what its front and threat are worth. */
+export const feat = (r: Pick<BestRun, 'map' | 'threat' | 'won' | 'time'>) => payOf(MAP[r.map], r.threat) * (r.won ? 1.5 : Math.min(1, r.time / 1200));
 export function settle(s: Save, run: RunResult, rnd = Math.random): Settlement {
   const m = activeMech(s), meta = skillMeta(s), b = computeBuild(m, s), def = MAPS.find((x) => x.id === run.map)!; const r = record(s, run.map); const lost: string[] = [], broken: string[] = []; const boss = run.boss ?? def.boss, pay = payOf(def, run.threat);
+  const flew = Object.fromEntries(Object.entries(m.parts).flatMap(([k, i]) => (i && i.dura > 0 ? [[k, i.def]] : [])));
   // Counters first: projects and mastery read them.
   for (const k in run.counts) count(s, k, run.counts[k]); count(s, 'runs'); count(s, 'kills', run.kills); if (run.won) { count(s, 'win.' + run.map); s.count.threat = Math.max(s.count.threat ?? 0, run.threat); if (b.weapons.length === 1) count(s, 'solo'); if (b.weapons.length >= 5) count(s, 'five'); }
   const good = run.quests.filter((q) => q.won); for (const q of good) { count(s, 'quest'); count(s, 'quest.' + q.type); } if (good.length >= 4) count(s, 'flawless');
@@ -127,7 +130,7 @@ export function settle(s: Save, run: RunResult, rnd = Math.random): Settlement {
   const strain = clamp((run.hurt / Math.max(1, b.hull)) * 0.05, 0.03, 0.4) * (1 - meta.wear); const wear = (d: number) => Math.max(0, d - strain * (0.5 + rnd())); let worn = 0;
   if (run.won) { m.hull = wear(m.hull); for (const i of Object.values(m.parts)) if (i && i.dura > 0) { const a = i.dura; i.dura = wear(a); worn += a - i.dura; if (i.dura <= 0) broken.push(i.def); } }
   else { m.hull = 0; for (const k in m.parts) { const i = m.parts[k]; if (!i) continue; if (rnd() < 0.4 - meta.salvage) { lost.push(i.def); m.parts[k] = null; } else { i.dura = 0; broken.push(i.def); } } count(s, 'lost'); }
-  m.runs++; m.kills += run.kills;
+  m.runs++; m.kills += run.kills; if (!m.best || feat(run) > feat(m.best)) m.best = { map: run.map, threat: run.threat, won: run.won, time: run.time, kills: run.kills, level: run.level, rating: b.rating, parts: flew };
   // Mastery: one point per part of the family per minute, half again for a win.
   const learned: string[] = []; const got = (id: string) => { if (learn(s, id)) learned.push(id); }; const mastery: Settlement['mastery'] = [];
   for (const t of TAGS) { if (!b.tags[t]) continue; const from = s.mastery[t] ?? 0, to = from + Math.round(b.tags[t] * minutes * (run.won ? 1.5 : 1)); if (to === from) continue; s.mastery[t] = to; mastery.push({ tag: t, from, to }); const a = masteryLevel(from).level, z = masteryLevel(to).level; for (let l = a; l < z; l++) { const x = FAMILIES[t].mastery[l]; if (x.bp) got(x.bp); if (x.synergy) got('s:' + x.synergy); comm(s, 'firstmastery'); } }
