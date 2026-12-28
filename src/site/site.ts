@@ -1,5 +1,5 @@
 import '../moved'
-import { ARMS, HEADS, LEGS, WELD } from './shown'
+import { GARAGE, WELD } from './shown'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
@@ -24,27 +24,21 @@ function screen(img: HTMLImageElement) {
 
 if ([1, 2, 3].some((n) => { try { return localStorage.getItem(`riftwright:slot${n}`) } catch { return false } })) $('note').textContent = 'Your workshop is right where you left it.'
 
-// The builder: every mech it can make is a picture of its own.
-const SHELF = { head: HEADS, arms: ARMS, legs: LEGS }, SPOT = { head: [47, 25], arms: [38, 52], legs: [48, 74] }
-type Slot = keyof typeof SHELF
-const on: Record<Slot, number> = { head: 1, arms: 0, legs: 0 }
-const picture = (o: typeof on) => `/media/home/builder/${HEADS[o.head].id}-${ARMS[o.arms].id}-${LEGS[o.legs].id}.webp`
-const after = (slot: Slot) => ({ ...on, [slot]: (on[slot] + 1) % SHELF[slot].length })
-const mech = $<HTMLImageElement>('mech'), show = screen(mech)
-for (const b of document.querySelectorAll<HTMLButtonElement>('[data-swap]')) {
-  const slot = b.dataset.swap as Slot, ready = () => void load(picture(after(slot))).catch(() => { })
-  b.addEventListener('pointerenter', ready); b.addEventListener('focus', ready)
-  b.addEventListener('click', () => {
-    Object.assign(on, after(slot))
-    const part = SHELF[slot][on[slot]], [name, text] = $('fitted').children
-    name.textContent = part.name; text.textContent = part.text
-    show(picture(on), () => {
-      sparks(mech.parentElement!, 41.25 + SPOT[slot][0] / 2, SPOT[slot][1])
-      move($('stage'), slot === 'arms' ? [{ translate: '-10px' }, { translate: '6px' }, { translate: '0' }] : [{ translate: `0 ${slot === 'head' ? 8 : -12}px` }, { translate: '0' }], 260)
-      ready()
-    })
+// The garage: one press, one whole different mech.
+const mech = $<HTMLImageElement>('mech'), another = $('another'), show = screen(mech), parked = (n: number) => `/media/home/garage/${GARAGE[n % GARAGE.length].id}.webp`
+let here = 0
+const ready = () => void load(parked(here + 1)).catch(() => { })
+another.addEventListener('pointerenter', ready); another.addEventListener('focus', ready)
+another.addEventListener('click', () => {
+  here = (here + 1) % GARAGE.length
+  const { name, text } = GARAGE[here], [title, line] = $('built').children
+  title.textContent = name; line.textContent = text
+  show(parked(here), () => {
+    for (const [x, y] of [[36, 45], [62, 45], [49, 72]]) sparks(mech.parentElement!, 41.25 + x / 2, y)
+    move($('stage'), [{ translate: '0 -12px' }, { translate: '0' }], 260)
+    ready()
   })
-}
+})
 
 // The clip plays while it is pointed at, while its button has focus, or in the middle of a touch screen.
 const clip = $<HTMLVideoElement>('clip'), roll = $('roll'), reel = $('reel')
