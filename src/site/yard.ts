@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { CHASSIS, PARTS } from '../data/parts'
+import { CHASSIS, PARTS, SLOT_NAME } from '../data/parts'
 import { PAINTS } from '../data/projects'
 import { skyEnv } from '../render/env'
 import { MechView } from '../render/mech'
-import { SHELF, first, shelf } from './shown'
+import { MOUNTS, SHELF, first, shelf } from './shown'
 
 type Sparks = (box: HTMLElement, x: number, y: number) => void
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -16,9 +16,7 @@ export function openYard({ calm, sparks }: { calm: MediaQueryList; sparks: Spark
   // What is on the turntable
   let frame = SHELF.frame[0], paint = PAINTS[1], painted = false
   const picked: Record<string, string> = {}
-  const order = Object.keys(SHELF), place = ({ key, label }: { key: string; label: string }) => order.findIndex((k) => key.startsWith(k)) * 10 + +(key.match(/\d/)?.[0] ?? 1) + (/right/i.test(label) ? 0.5 : 0)
-  /** The frame's mounts from top to bottom and left to right. Modules don't show. */
-  const mounts = () => CHASSIS[frame].slots.filter((s) => s.type !== 'mod').sort((a, b) => place(a) - place(b))
+  const mounts = () => MOUNTS.filter((key) => CHASSIS[frame].slots.some((s) => s.key === key))
 
   // Drawing it
   const box = $('show'), r = new THREE.WebGLRenderer({ alpha: true, antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 100), table = new THREE.Group()
@@ -32,14 +30,14 @@ export function openYard({ calm, sparks }: { calm: MediaQueryList; sparks: Spark
   const at = { y: 2, d: 12 }, to = { y: 2, d: 12 }
   function assemble() {
     if (mech) { table.remove(mech.root); mech.dispose() }
-    mech = new MechView({ chassis: frame, paint, parts: Object.fromEntries(mounts().map(({ key }) => [key, picked[key] ?? first(key)])) })
+    mech = new MechView({ chassis: frame, paint, parts: Object.fromEntries(mounts().map((key) => [key, picked[key] ?? first(key)])) })
     const color = new Set<THREE.Object3D>()
     for (const k in mech.parts) if (picked[k]) mech.parts[k].group.traverse((o) => color.add(o))
     const parts = new Set<THREE.Object3D>(); for (const k in mech.parts) mech.parts[k].group.traverse((o) => parts.add(o))
     mech.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !(parts.has(o) ? color.has(o) : painted)) (o as THREE.Mesh).material = SHADOW })
     table.add(mech.root); table.rotation.y = 0; table.scale.setScalar(1); mech.update(0.016, 0, 0, 0, 0, 0); table.updateMatrixWorld(true)
     const b = new THREE.Box3().setFromObject(mech.root), wide = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), tan = Math.tan(cam.fov * Math.PI / 360)
-    to.y = (b.min.y + b.max.y) / 2; to.d = Math.max((b.max.y - b.min.y) / 2, wide / cam.aspect) / tan * 1.06 + wide * 0.6
+    to.y = (b.min.y + b.max.y) / 2; to.d = Math.max((b.max.y - b.min.y) / 2, wide / cam.aspect) / tan * 1.12 + wide * 0.6
   }
   function draw(dt: number) {
     const k = calm.matches ? 1 : 1 - Math.exp(-dt * 9)
@@ -72,38 +70,52 @@ export function openYard({ calm, sparks }: { calm: MediaQueryList; sparks: Spark
     sparks(box, (spot.x + 1) * 50, (1 - spot.y) * 50)
   }
 
-  // The buttons, one for each mount this frame has
+  // The buttons. Every mount any frame has is always there, so nothing moves when the frame changes.
   const list = $('mounts'), said = $('fitted')
-  const button = (label: string, press: () => void) => {
+  const button = (label: string, spot: string, press: () => void) => {
     const b = document.createElement('button'), what = document.createElement('small'), now = document.createElement('span')
-    b.type = 'button'; what.textContent = label; b.append(what, ' ', now); b.addEventListener('click', press)
-    return Object.assign(b, { now })
+    b.type = 'button'; b.dataset.at = b.style.gridArea = spot; what.textContent = label; b.append(what, ' ', now); b.addEventListener('click', () => { clearTimeout(rolling); press(); relabel() })
+    list.append(b); return Object.assign(b, { now })
   }
-  const frames = button('Frame', () => { frame = painted ? after(SHELF.frame, frame) : frame; painted = true; stock(); fit(); say(CHASSIS[frame]) })
-  const paints = button('Paint', () => { paint = painted ? after(PAINTS, paint) : paint; painted = true; label(); fit(); said.textContent = `${paint.name}.` })
-  const chance = button('Everything', () => {
-    frame = any(SHELF.frame.filter((f) => f !== frame)); paint = any(PAINTS); painted = true
-    for (const { key } of mounts()) picked[key] = any(shelf(key))
-    stock(); goal = 0.5; fit(); said.textContent = `${CHASSIS[frame].name} frame, ${mounts().length} parts, no plan.`
-  })
-  let slots: { key: string; b: ReturnType<typeof button> }[] = []
   const say = ({ name, desc }: { name: string; desc: string }) => { said.textContent = `${name}. ${desc}` }
-  function label() {
-    frames.now.textContent = painted ? CHASSIS[frame].name : 'Pick one'; paints.now.textContent = painted ? paint.name : 'Open a can'; chance.now.textContent = 'Surprise me'
-    for (const { key, b } of slots) b.now.textContent = picked[key] ? PARTS[picked[key]].name : 'Add one'
+  const frames = button('Frame', 'frame', () => { frame = painted ? after(SHELF.frame, frame) : frame; painted = true; fit(); say(CHASSIS[frame]) })
+  const paints = button('Paint', 'paint', () => { paint = painted ? after(PAINTS, paint) : paint; painted = true; fit(); said.textContent = `${paint.name}.` })
+  const slots = MOUNTS.map((key) => ({ key, b: button(SLOT_NAME[key], key, () => { picked[key] = picked[key] ? after(shelf(key), picked[key]) : first(key); say(PARTS[picked[key]]); fit(key) }) }))
+  const has = document.createElement('i'), cans = document.createElement('i')
+  frames.append(' ', has); paints.append(cans); cans.append(...'abc'.split('').map(() => document.createElement('b')))
+  function relabel() {
+    const here = mounts(), count = (kind: string, name: string) => { const n = here.filter((k) => k.startsWith(kind)).length; return n ? [`${n} ${name}${n > 1 ? 's' : ''}`] : [] }
+    frames.now.textContent = painted ? CHASSIS[frame].name : 'Pick one'; has.textContent = [...count('head', 'head'), ...count('arm', 'arm'), ...count('sho', 'shoulder')].join(', ')
+    paints.now.textContent = painted ? paint.name : 'Open a can'; [paint.a, paint.b, paint.c].forEach((c, i) => { (cans.children[i] as HTMLElement).style.background = painted ? c : '' })
+    for (const { key, b } of slots) { b.disabled = !here.includes(key); b.now.textContent = b.disabled ? 'No mount' : picked[key] ? PARTS[picked[key]].name : 'Add one' }
   }
-  /** Keeps the buttons that stay, so the one that was just pressed keeps its focus. */
-  function stock() {
-    for (const { b } of slots) b.remove()
-    slots = mounts().map(({ key, label: name }) => ({ key, b: button(name, () => { picked[key] = picked[key] ? after(shelf(key), picked[key]) : first(key); say(PARTS[picked[key]]); fit(key); label() }) }))
-    paints.before(...slots.map((s) => s.b)); label()
+
+  // The die. It lands on a random mech after rattling through a few others.
+  let rolling = 0
+  const dice = document.createElement('button')
+  dice.type = 'button'; dice.className = 'dice'
+  dice.innerHTML = `<svg viewBox="-52 -60 104 120" aria-hidden="true">${['.866 .5 -.866 .5 0 -58', '.866 .5 0 1 -50.2 -29', '.866 -.5 0 1 0 0'].map((m) => `<g transform="matrix(${m})"><path d="M1 1h56v56H1z"/><g></g></g>`).join('')}</svg>Randomize`
+  const cube = dice.querySelector('svg')!, sides = [...cube.querySelectorAll('g g')]
+  const PIPS = ['4', '26', '246', '0268', '02468', '012678'], nut = 'M-7.5 0l3.75-6.5h7.5L7.5 0l-3.75 6.5h-7.5zM3 0a3 3 0 1 0-6 0a3 3 0 1 0 6 0z'
+  const turnUp = () => { const n = [1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5); sides.forEach((s, i) => { s.innerHTML = [...PIPS[n[i] - 1]].map((p) => `<path fill-rule="evenodd" transform="translate(${13 + (+p % 3) * 16} ${13 + Math.floor(+p / 3) * 16})" d="${nut}"/>`).join('') }) }
+  function roll(left: number) {
+    frame = any(SHELF.frame.filter((f) => f !== frame)); paint = any(PAINTS); painted = true
+    for (const key of mounts()) picked[key] = any(shelf(key))
+    goal = 0.5; turnUp(); relabel()
+    if (left) { assemble(); wake(); rolling = window.setTimeout(() => roll(left - 1), 170); return }
+    fit(); said.textContent = `${CHASSIS[frame].name} frame, ${mounts().length} parts, no plan.`
   }
-  list.append(frames, paints, chance); stock()
+  dice.addEventListener('click', () => {
+    clearTimeout(rolling); if (calm.matches) return roll(0)
+    cube.animate([{ transform: 'none', easing: 'ease-out' }, { transform: 'translateY(-55%) rotate(200deg) scale(1.12)', easing: 'ease-in' }, { transform: 'translateY(0) rotate(360deg) scale(1.1, .82)', offset: 0.75 }, { transform: 'translateY(-10%) rotate(360deg)', offset: 0.88 }, { transform: 'rotate(360deg)' }], 680)
+    roll(3)
+  })
+  turnUp(); relabel()
 
   // Turning it around
   const turn = document.createElement('button')
   turn.type = 'button'; turn.className = 'turn'; turn.textContent = 'Turn'
-  turn.addEventListener('click', () => { goal += Math.PI / 2; wake() }); box.after(turn)
+  turn.addEventListener('click', () => { goal += Math.PI / 2; wake() }); box.after(dice, turn)
   let from: number | null = null
   box.addEventListener('pointerdown', (e) => { from = e.clientX; box.setPointerCapture(e.pointerId) })
   box.addEventListener('pointermove', (e) => { if (from === null) return; goal += (e.clientX - from) * 0.012; from = e.clientX; wake(500) })

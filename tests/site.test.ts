@@ -5,7 +5,7 @@ import { BOSSES } from '../src/data/bosses'
 import { MAPS } from '../src/data/maps'
 import { CHASSIS, CHASSIS_LIST, PARTS, PART_LIST } from '../src/data/parts'
 import { SAMPLES } from '../src/dev/builds'
-import { CREW, GARAGE, SHELF, WELD, first, shelf } from '../src/site/shown'
+import { CREW, GARAGE, MOUNTS, SHELF, WELD, first, shelf } from '../src/site/shown'
 import { ICONS } from '../src/ui/icons.gen'
 
 const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8').replace(/<link rel="stylesheet".*>/, ''), 'text/html')
@@ -40,6 +40,10 @@ it('counts every full mech once, whatever order its mods are in', () => {
 it('lets visitors put a part of the right kind on every mount, and starts pairs out different', () => {
   for (const { key, type } of SHELF.frame.flatMap((f) => CHASSIS[f].slots).filter((s) => s.type !== 'mod')) expect(shelf(key).map((id) => PARTS[id]?.slot), key).toEqual(shelf(key).map(() => type))
   for (const f of SHELF.frame) for (const kind of ['head', 'arm', 'sho', 'back']) { const parts = CHASSIS[f].slots.filter((s) => s.key.startsWith(kind)).map((s) => first(s.key)); expect(new Set(parts).size, f + kind).toBe(parts.length); expect(parts).not.toContain(undefined) }
+})
+it('has a button for every mount its frames have between them', () => {
+  const used = SHELF.frame.flatMap((f) => CHASSIS[f].slots).filter((s) => s.type !== 'mod').map((s) => s.key)
+  expect([...MOUNTS].sort()).toEqual([...new Set(used)].sort())
 })
 it('leads to the game', () => {
   expect([...page.querySelectorAll('a.play')].map((a) => a.getAttribute('href'))).toEqual(['/play', '/play', '/play'])
