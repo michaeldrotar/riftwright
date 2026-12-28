@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Riftwright</title>
+<meta name="description" content="What Riftwright counts about how it’s played, what it never records, and how to turn counting off.">
+<meta name="theme-color" content="#12110e">
+<link rel="canonical" href="https://riftwright.stayputgames.com/privacy">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/site/privacy.css">
+</head>
+<body>
+<main class="privacy">
+  <p><a class="home" href="/">Riftwright</a></p>
+  <h1>Privacy</h1>
+  <p>The game counts visits and how long people play, so I can see whether they enjoy it. It doesn’t know who you are. There are no ads and no cookies, and nothing is sold.</p>
+  <button type="button" id="counting" hidden></button>
+  <p id="counting-status" role="status"></p>
+
+  <h2>What is counted</h2>
+  <ul>
+    <li>Which page you open and when.</li>
+    <li>How long you play, without the time you spend away.</li>
+    <li>Which website you came from, but not which page of it. If the link you followed carries a label, such as the name of a newsletter, that too.</li>
+    <li>Whether you’re on a phone, a tablet or a computer, and your time zone.</li>
+  </ul>
+
+  <h2>What is never counted</h2>
+  <ul>
+    <li>Your name, your email address, your save or your mechs.</li>
+    <li>What you type or do in the game. Nothing is recorded.</li>
+  </ul>
+
+  <h2>Who keeps the counts</h2>
+  <p><a href="https://posthog.com/privacy">PostHog</a> keeps them, in the US. To tell how many people visit each day, it mixes your IP address and browser into a code that changes every day. The code is the same on every <a href="https://www.stayputgames.com">Stay Put Games</a> site, so I can see how many visitors go on to play. PostHog doesn’t keep the IP address.</p>
+
+  <h2>What stays in this browser</h2>
+  <p>Your saves, your settings and whether you turned off counting.</p>
+
+  <h2>Turning it off</h2>
+  <p>Use the button at the top of this page. It works for Riftwright in this browser. If your browser sends Do Not Track or Global Privacy Control, counting is already off.</p>
+
+  <h2>Questions</h2>
+  <p>Ask on <a href="https://github.com/michaeldrotar/riftwright/issues">GitHub</a>. Questions there are public.</p>
+  <p>Updated December 27, 2026</p>
+</main>
+<script async src="https://www.stayputgames.com/count.js"></script>
+</body>
+</html>

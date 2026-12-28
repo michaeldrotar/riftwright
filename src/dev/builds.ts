@@ -1,0 +1,34 @@
+import { CHASSIS } from '../data/parts';
+
+/** A finished mech to look at: what it is for, and the major upgrades that make it work. */
+export interface Sample { id: string; name: string; chassis: string; idea: string; parts: Record<string, string>; chase: string[] }
+const B: Sample[] = [];
+/** `parts` fills the mounts of the frame in order. */
+const b = (chassis: string, name: string, parts: string, chase: string, idea: string) => { const p = parts.split(' '); B.push({ id: name.toLowerCase().replaceAll(' ', '-'), name, chassis, idea, chase: chase.split(', '), parts: Object.fromEntries(CHASSIS[chassis].slots.map((s, i) => [s.key, p[i]])) }); };
+
+b('junker', 'Yard Dog', 'optic buzzsaw drill minelayer treads m_sieve', 'Bone Teeth, Crawlers', 'Free parts, no plan. Drive in circles, saw what gets close and let the mines catch whatever follows.');
+b('rivet', 'Nail House', 'foreman rivetgun rivetgun turretkit fixer spiderkit m_loader', 'Riveted Down, Gun Line', 'Pick a spot, press Brace and stop moving. The turrets and both rivet guns are at their best around a mech that stays put.');
+b('rivet', 'Short Fuse', 'optic blowtorch blowtorch missilepod jumpjets strider m_hotshot', 'Napalm, Short Fuse, Saturation', 'Leap into a crowd, burn it, leap out. Everything it carries sets fires.');
+b('pugil', 'Pit Fighter', 'ramskull pilefist harpoon warhorn raptor m_spikes m_spare', 'One-Two, Trawl, Second Note', 'The harpoon drags them in and the fist does the rest. The horn buys room when there are too many.');
+b('tinker', 'Bee Keeper', 'crown baton dronebay dronebay auxreactor spiderkit m_relay', 'Twin Bays, Kill Order', 'Stay out of it. Point at something with the baton and both hives go for it.');
+b('tinker', 'Last Orders', 'foreman nanitefist decoy turretkit nanitehive strider m_kamikaze', "Volatile Hosts, Crowd Pleaser, Dead Man's Switch", 'Nothing it builds is meant to last. Decoys, turrets and the risen dead all go off in the crowd they drew.');
+b('bulwark', 'Doorman', 'halo scrapshield scrapshield shieldproj menderbay fixer stompers m_plating m_castshield', 'Ringing Steel, Charged Up, Field Dressing', 'Stand in the way. Every bash feeds the shield, and the shield makes every bash count.');
+b('heron', 'Long Reach', 'siegescope railspike mortar mortar ammorack quad m_ricochet m_boom m_split', 'Through the World, Rolling Barrage', 'Kills from the far side of the field. Brace when they are far away, walk when they are not.');
+b('heron', 'Cold Snap', 'oracle cryolance frostnova frostnova auxreactor hoverskirt m_frost m_shatter m_nova', 'Winter Sweep, Ice Bomb, Second Winter', 'Freeze the crowd, then break it. Frozen aliens burst, and the burst reaches the next ones.');
+b('heron', 'Guiding Star', 'visor pulselaser swarmrack prism cargo quad m_meteor m_giant m_ricochet', 'Target Lock, Split Lens, Spectrum', 'Mark the biggest thing on the field and put every beam and missile on it. Made for elites and bosses.');
+b('shrike', 'Courier', 'visor plasmablade plasmablade cloak raptor m_servo m_ambush m_refund', 'Second Cut, Whirling', 'Cloak, pounce, cut, leave. Kills bring the cloak back.');
+b('shrike', 'No Brakes', 'berserker scattergun reaperclaw overdrive gyrowheel m_dashdmg m_moment m_servo', 'Dragon Shells, Harvest', 'The fastest thing in the bay. Moving charges the next hit, skidding burns the last crowd.');
+b('brood', 'Grave Shift', 'deathmask spitter acidcask reclaimer nanitehive leechtank crawler m_raise m_bile', 'Everyone Up, Chemical Spill, Contagion', 'Cover the ground in acid and wait. What dies in it gets up on your side.');
+b('shrike', 'Loose Wire', 'oracle arcwelder arcwelder stormengine hoverskirt m_shock m_echo m_dynamo', 'Live Metal, Grounding Rod', 'Unleash Storm, Overclock, Unleash Storm again. The welders are there for the quiet moments.');
+b('brood', 'Bad Dog', 'deathmask reaperclaw bladehalo warhorn beastframe leechtank crawler m_vamp m_raise', 'Thirst, Whetstone, Brown Note', 'A walking corpse that bites. Beast Form for the crowd, Soul Siphon when the crowd bites back.');
+b('proteus', 'Many Moods', 'chimera autocannon buzzsaw missilepod siegeframe mutalegs m_shift m_protean m_dashdmg', 'High Explosive, All Around', 'Guns for Siege Form, a saw for Beast Form. There is nearly always a shape change ready, and each one lands a shockwave.');
+b('proteus', 'Fever Dream', 'chimera embermaw cryojet missilepod skyframe hoverskirt m_glass m_wildfire m_hotshot', 'Backdraft, Blizzard, Cluster Heads', 'Fire in one hand and frost in the other, over a thin hull. Give both three levels and Thermal Shock turns up.');
+b('colossus', 'Four Hands', 'ramskull breaker breaker worldsaw pilebunker warhorn bladehalo stompers m_vamp m_laststand', 'Aftershock, Worldspin, Last Word', 'Walk in and keep walking. Four arms swing at four different speeds, so something is always landing.');
+b('choirframe', 'Weather System', 'oracle voidscepter teslacoil teslacoil gravwell frostnova capacitor hoverskirt m_shock m_echo m_dynamo', 'Storm Coil, Pocket Well, Event Horizon', 'The well gathers them, the coils do the talking. Abilities come around fast and often go off twice.');
+b('foundry', 'Night Shift', 'crown arcwelder autocannon turretkit menderbay forge silo colossuslegs m_pack m_minerage m_droneleech', 'Gun Line, Three Tongues, Emplacement', 'Digs in and builds a town: turrets, a golem and a mender. Whatever the machines hurt repairs the workshop.');
+b('cerberus', 'Three Opinions', 'oracle psimask deathmask voidscepter judgement capacitor phasestriders m_echo m_dynamo', 'Three Wishes, Verdict', 'A caster with three heads to press. Scare them, borrow the biggest one, then have Overclock reset it all.');
+b('seraph', 'Good Word', 'halo sunbreaker aegismaul judgement dome phoenix fixer colossuslegs m_titan m_shieldburst m_retal m_castshield', 'Sermon, Second Dawn, Cathedral', 'Shields, light and very large hammers. Hitting it sets off lightning, and breaking its shield is worse.');
+b('revenant', 'Standing Army', 'crown nanitefist spitter locusthive reclaimer broodcrown necropolis leechtank crawler m_raise m_legion m_plague m_boom', 'Good Morning, Overcrowded, Long Live', 'Never fights alone after the first minute. Thralls and locusts hold the line, and Rally keeps them standing.');
+b('leviathan', 'Broadside', 'siegescope thresher thresher plasmacaster railspike flakbattery mortar meteor dockarm silo quad m_loader m_split m_giant', 'Tracer Rounds, Cluster Core, Party Line', 'Eight guns, no hurry. Quests give it Broadside or Heavy Wake, and both are worth a detour.');
+b('wraith', 'Half There', 'sovereign singer plasmablade bladehalo blinkdrive capacitor phasestriders m_critchain m_exec m_refund m_midas m_ambush', 'Requiem, Wide Orbit, Sheet Lightning', 'Stops time, blinks into the crowd, spends Surge on it and is gone when the clock starts again.');
+export const SAMPLES = B;

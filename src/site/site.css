@@ -1,0 +1,122 @@
+@import '@fontsource-variable/big-shoulders-stencil/wght.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+
+:root {
+  --ink: #12110e; --plate: #24221c; --bone: #e9e0c9; --dim: #b9af98; --haz: #f2b622;
+  --stencil: 'Big Shoulders Stencil Variable', Impact, sans-serif; --cond: 'Barlow Condensed', 'Barlow', sans-serif;
+  --cut: polygon(.7rem 0, 100% 0, 100% calc(100% - .7rem), calc(100% - .7rem) 100%, 0 100%, 0 .7rem);
+  --side: max(clamp(1.1rem, 5vw, 5rem), 50vw - 41rem); --spring: .22s cubic-bezier(.3, 1.8, .5, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--ink); -webkit-text-size-adjust: 100%; }
+body { font: 500 1.15rem/1.5 'Barlow', system-ui, sans-serif; color: var(--bone); overflow-x: clip; -webkit-font-smoothing: antialiased; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+img, video { display: block; max-width: 100%; height: auto; }
+ul, ol { list-style: none; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; }
+h1, h2 { font: 800 1rem/.9 var(--stencil); text-transform: uppercase; }
+h2 { font-size: clamp(2.7rem, 7vw, 5.6rem); max-width: 13ch; text-wrap: balance; }
+h2 + p { font-size: clamp(1.15rem, 1.6vw, 1.35rem); max-width: 36rem; margin-top: 1.2rem; }
+h3, h4 { font: 600 1.4rem/1.15 var(--cond); }
+.in { padding: clamp(4rem, 9vw, 7.5rem) var(--side); }
+blockquote p { font: 800 clamp(1.8rem, 3.4vw, 2.7rem)/1 var(--stencil); text-transform: uppercase; text-wrap: balance; }
+blockquote footer { margin-top: .6rem; font: 600 1.1rem var(--cond); }
+
+/* Buttons are flat plates with two corners cut off. The plate is drawn behind, so the focus ring keeps its shape. */
+.play, button { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 3rem; padding: .5rem 1.1rem; border: 0; background: none; color: var(--ink); font: 600 1.2rem/1.1 var(--cond); text-decoration: none; cursor: pointer; transition: scale var(--spring); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.play::before, button::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bone); clip-path: var(--cut); }
+.play { min-height: 4.6rem; padding: .5rem 2.4rem .6rem 2rem; font: 800 2.7rem/1 var(--stencil); text-transform: uppercase; }
+.play::before { background: var(--haz); }
+.play:active, button:active { scale: .92; }
+svg { width: 1.5rem; height: 1.5rem; flex: none; fill: currentColor; transition: transform var(--spring); } .play svg { width: 1.9rem; height: 1.9rem; }
+
+.studio { position: absolute; z-index: 3; top: 0; left: 0; padding: .6rem calc(var(--side) - .5rem); }
+.studio a { display: inline-flex; align-items: center; min-height: 2.8rem; padding: 0 .5rem; font: 600 1.2rem var(--cond); }
+
+/* The garage. The mech is a square cut from the same picture, so it sits exactly over it. */
+.hero { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; }
+.stage { position: relative; aspect-ratio: 16 / 9; }
+.stage img { width: 100%; } .stage .mech { position: absolute; left: 41.25%; top: 2.2222%; width: 50%; }
+.spark { position: absolute; z-index: 2; width: 14px; height: 4px; background: #ffc45e; pointer-events: none; }
+h1 { font-size: clamp(4rem, 23.5vw, 8rem); font-weight: 900; line-height: .8; color: var(--haz); }
+h1 span { display: block; } h1 span:last-child { color: var(--bone); margin-left: .33em; }
+.lede { font: 600 clamp(1.6rem, 2.6vw, 2.1rem)/1.15 var(--cond); margin: 1.5rem 0 .6rem; text-wrap: balance; }
+.pitch .play { margin: 1.5rem 0 .9rem; } .note { color: var(--dim); font-size: 1.05rem; }
+.bench { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; padding: 0 var(--side) 2rem; }
+.bench p { grid-column: 1 / -1; min-height: 3.4rem; line-height: 1.35; } .bench b { font: 600 1.35rem/1.2 var(--cond); color: var(--haz); display: block; }
+.bench button { padding-inline: .5rem; }
+@media (max-width: 899px) {
+  .pitch { padding: 4.6rem var(--side) 1.2rem; }
+  .floor { height: 104cqw; overflow: hidden; } .stage { width: 188cqw; left: -77cqw; }
+  .bench { margin-top: -4.4rem; padding-top: 2.4rem; position: relative; background: linear-gradient(transparent, var(--ink) 3.4rem); }
+}
+@media (min-width: 900px) {
+  .hero { --h: clamp(40rem, 100svh, 62rem); height: var(--h); }
+  .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(18, 17, 14, .93), rgba(18, 17, 14, .75) 30%, transparent 58%); }
+  .floor { position: absolute; inset: 0; z-index: -2; }
+  .stage { --w: max(100cqw, var(--h) * 16 / 9); position: absolute; width: var(--w); top: calc((var(--h) - var(--w) * 9 / 16) / 2); left: max(100cqw - var(--w), min(0px, 71cqw - .66 * var(--w))); }
+  .pitch { position: absolute; left: var(--side); top: 50%; translate: 0 -50%; width: min(29rem, 38cqw); }
+  h1 { font-size: clamp(6rem, 11cqw, 10.5rem); }
+  .bench { position: absolute; left: 71cqw; bottom: 1.6rem; translate: -50% 0; width: 27rem; padding: .9rem 1.1rem 1.1rem; background: var(--ink); clip-path: none; }
+}
+
+/* Painted yellow */
+.build { background: var(--haz); color: var(--ink); } .build :focus-visible { outline-color: var(--ink); }
+.build h2 { max-width: 15ch; }
+.crew { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6rem 1.6rem; margin-top: 3rem; }
+.crew img { width: 100%; max-width: 17rem; transform-origin: 50% 95%; transition: transform .3s cubic-bezier(.3, 1.9, .5, 1); }
+.crew h3 { font: 800 1.9rem/1 var(--stencil); text-transform: uppercase; margin: .4rem 0 .35rem; } .crew p { font-size: 1.08rem; line-height: 1.35; max-width: 15rem; }
+
+/* The front */
+.reel { position: relative; margin-top: 2.6rem; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.reel video { width: 100%; clip-path: polygon(2rem 0, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 2rem); }
+.reel button { position: absolute; left: 1rem; bottom: 1rem; } .reel .stop, .reel.on .go { display: none; } .reel.on .stop { display: inline; }
+.shift { display: flex; margin-top: 2rem; padding-top: 1.7rem; background: repeating-linear-gradient(-45deg, var(--haz) 0 .7rem, var(--ink) .7rem 1.4rem) top / 100% 1rem no-repeat; font: 600 1.2rem/1.2 var(--cond); }
+.shift li { flex: 1; } .shift li:nth-child(1) { flex: 1; } .shift b { display: block; font: 800 1.9rem/1 var(--stencil); color: var(--haz); }
+.radio { font: 800 clamp(2rem, 4vw, 3.2rem)/.95 var(--stencil); text-transform: uppercase; margin-top: clamp(3.5rem, 8vw, 6rem); text-wrap: balance; } .radio + p { margin-top: .8rem; font-size: 1.2rem; }
+.send .in { padding-bottom: 2.4rem; }
+.fronts { display: flex; height: 34rem; gap: 4px; }
+.fronts li { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--plate); transition: flex-grow .35s cubic-bezier(.3, 1.3, .5, 1); }
+.fronts img { position: absolute; left: 50%; top: 0; translate: -50% 0; height: 100%; width: auto; max-width: none; }
+.fronts div { position: absolute; inset: auto 0 0; min-height: 13.5rem; padding: 1rem; background: var(--ink); } .fronts h4 { color: var(--haz); } .fronts p { margin-top: .4rem; font-size: 1.05rem; line-height: 1.35; }
+
+/* The bench, in primer */
+.weld { background: var(--bone); color: var(--ink); } .weld :focus-visible { outline-color: var(--ink); }
+.weld .in { display: grid; grid-template-columns: 1fr 1.15fr; gap: 3rem clamp(2rem, 5vw, 5rem); align-items: center; } .weld blockquote { margin-top: 2.4rem; }
+.shot { position: relative; overflow: hidden; background: var(--ink); } .shot img { width: 100%; }
+.repair p { min-height: 1.6rem; margin: 1rem 0; font: 600 1.3rem/1.2 var(--cond); } .repair button { color: var(--bone); min-height: 3.4rem; padding-inline: 1.4rem; } .repair button::before { background: var(--ink); }
+
+.know dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; margin-top: 2.6rem; } .know dt { font: 600 1.45rem/1.15 var(--cond); color: var(--haz); margin-bottom: .5rem; } .know dd { line-height: 1.45; }
+.last { display: flex; flex-wrap: wrap; gap: 2rem 3rem; align-items: center; justify-content: space-between; margin-top: clamp(3.5rem, 8vw, 6rem); } .last blockquote { max-width: 34rem; }
+.end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 2rem; padding: 1.2rem var(--side) 1.6rem; border-top: .9rem solid; border-image: repeating-linear-gradient(-45deg, var(--haz) 0 .7rem, var(--ink) .7rem 1.4rem) 14; font-size: 1.05rem; color: var(--dim); }
+.end a { display: inline-flex; align-items: center; min-height: 2.8rem; min-width: 2.8rem; color: var(--bone); }
+
+@media (max-width: 1099px) {
+  .crew { grid-template-columns: repeat(2, 1fr); } .crew img { max-width: 14rem; }
+  .fronts { flex-direction: column; height: auto; } .fronts li { flex: none; display: grid; grid-template-columns: 1fr 1.1fr; min-height: 9.5rem; } .fronts div { position: static; min-height: 0; align-self: center; background: none; } .fronts li > img { position: static; translate: none; width: 100%; height: 100%; object-fit: cover; }
+  .know dl { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 700px) and (max-width: 1099px) { .fronts { display: grid; grid-template-columns: 1fr 1fr; } }
+@media (max-width: 799px) {
+  .weld .in { grid-template-columns: 1fr; }
+  .shift { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 1rem; }
+}
+@media (max-width: 479px) { .crew { gap: 2rem 1rem; } .know dl { grid-template-columns: 1fr; } .bench button { flex-direction: column; gap: .3rem; font-size: 1.1rem; } }
+
+/* Small jokes for whoever points at things */
+@media (prefers-reduced-motion: no-preference) {
+  .play:focus-visible svg { transform: translateX(.4rem); }
+  [data-swap=head]:focus-visible svg { transform: translateY(-.35rem) rotate(-14deg); } [data-swap=arms]:focus-visible svg { transform: rotate(-35deg); } [data-swap=legs]:focus-visible svg { transform: translateX(.2rem) rotate(24deg); }
+  #torch:focus-visible svg { transform: rotate(60deg); } .reel:has(:focus-visible) { transform: rotate(-.7deg) scale(1.01); }
+  @media (hover: hover) {
+    .play:hover svg { transform: translateX(.4rem); }
+    [data-swap=head]:hover svg { transform: translateY(-.35rem) rotate(-14deg); } [data-swap=arms]:hover svg { transform: rotate(-35deg); } [data-swap=legs]:hover svg { transform: translateX(.2rem) rotate(24deg); }
+    #torch:hover svg { transform: rotate(60deg); } .reel:hover { transform: rotate(-.7deg) scale(1.01); }
+    .crew li:nth-child(odd):hover img { transform: translateY(-.7rem) rotate(-4deg); } .crew li:nth-child(even):hover img { transform: translateY(-.7rem) rotate(4deg); }
+    .fronts li:hover { flex-grow: 2.2; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

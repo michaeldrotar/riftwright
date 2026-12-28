@@ -1,0 +1,11 @@
+@import './site.css';
+
+.privacy { max-width: calc(44rem + 2 * clamp(1.1rem, 5vw, 5rem)); margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem) clamp(1.1rem, 5vw, 5rem) clamp(4rem, 9vw, 7.5rem); }
+.privacy h1 { margin: .8rem 0 1.4rem; font-size: clamp(3.4rem, 12vw, 6rem); }
+.privacy h2 { margin: 2.6rem 0 .8rem; font-size: 2.1rem; max-width: none; }
+.privacy h2 + p { margin-top: 0; font-size: inherit; max-width: none; }
+.privacy p + p { margin-top: .8rem; }
+.privacy ul { list-style: square; padding-left: 1.2em; }
+.home { display: inline-flex; align-items: center; min-height: 2.8rem; font: 600 1.4rem var(--cond); }
+#counting { margin: 1.6rem 0 .8rem; }
+#counting[hidden] { display: none; }

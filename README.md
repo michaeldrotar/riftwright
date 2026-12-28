@@ -1,0 +1,72 @@
+# Riftwright
+
+A browser game about building mechs and holding the line against alien rifts. Put a mech together in the bay, pick a front and stay on it for twenty minutes: weapons fire on their own, you do the moving, and upgrades arrive while you fight. A mech that goes down loses parts. Designs, training and mastery stay.
+
+## Run
+
+```sh
+npm install
+npm run dev    # http://localhost:5290/play
+```
+
+`npm run build` writes the site to `dist`. `npm start` previews that build at the local address above. Pushing to `main` updates [riftwright.stayputgames.com](https://riftwright.stayputgames.com). The homepage is at `/` and the game is at [`/play`](https://riftwright.stayputgames.com/play).
+
+## Controls
+
+| | Gamepad | Keyboard and mouse | Touch |
+| --- | --- | --- | --- |
+| Move | Left stick | WASD, arrows, or hold left click | Drag anywhere |
+| Abilities | X A B Y | Space Q E R | Buttons |
+| Take an upgrade | D-pad left, up, right | 1 2 3 | Tap the card |
+| Reroll | D-pad down | 4 | Button |
+| Map, pause | View, Menu | Tab, Esc | Buttons |
+
+Menus work with a stick or D-pad, arrow keys, mouse or touch.
+
+## A run
+
+- Quests start at 2, 5, 10 and 15 minutes. The boss arrives at 20.
+- Each front has three bosses. The one from its story comes until it is beaten, then any of them but the last. Aliens keep coming during the fight, and a boss can only lose so much hull each second.
+- The run ends when the boss dies or the mech goes down.
+- Every upgrade is one level. Its rarity sets how much it gives.
+- A part's 8th level also offers a major upgrade that changes how it works. Workshop training adds more at levels 16 and 24. Once a part holds all it can, every 4th level offers a smaller tuning instead.
+- Quests reward a power for the whole mech.
+- Each frame wires certain mounts to the ability buttons. A part on another mount works without its ability.
+- Two parts with three levels each can combine into a synergy.
+- Every weapon mount left empty makes the others 20% stronger.
+- Hits also wear down weapons, most of all once the hull is below 60%. A broken weapon keeps its upgrades but barely works. Standing still for a few seconds, anywhere, repairs the most worn weapon, and repair canisters help too.
+- Harder fronts and higher threat pay more Valor and Insight. A win opens the next front and a higher threat.
+
+## Everything in the game
+
+[/dev](https://riftwright.stayputgames.com/dev) lists every front, alien, boss, quest, frame, part, upgrade and unlock, how they connect, and sample builds that use every part. It reads the game's own data and draws its pictures with the game's renderer. Nothing in the game links to it.
+
+## Counting visits and play
+
+[count.js](https://github.com/michaeldrotar/stay-put-games#count-visits-and-play) from stayputgames.com counts visits and play time without cookies, on the live site only. [`vercel.json`](vercel.json) passes `/ingest` on to PostHog, which keeps the counts. [`privacy/index.html`](privacy/index.html) tells players what is counted, so update it whenever that changes.
+
+## Saves
+
+Three slots in the browser's local storage. Export and import codes are on the title screen. Saves from the game’s old address, michaeldrotar.com/riftwright, arrive through [`src/moved.ts`](src/moved.ts), which both the homepage and the game load first.
+
+## Code
+
+| Path | Contents |
+| --- | --- |
+| `src/data` | Parts, families, aliens, bosses, fronts, upgrades, projects, story |
+| `src/game` | Workshop, saves, what a run earns or costs |
+| `src/sim` | The run itself, free of DOM and rendering |
+| `src/render` | Three.js scenes, models and effects |
+| `src/ui` | Menus and battle HUD |
+| `src/site` | The homepage |
+| `src/dev` | The page that lists everything, and the sample builds |
+
+`npm test` runs the tests. `npm run balance -- gunner farm 1 2` has a bot play two whole runs with the Gunner on the farm at threat 1. After using a new icon name, run `npm run icons` and list the icon under its artist in [`public/third-party-notices.txt`](public/third-party-notices.txt).
+
+To record the demo video in `public/media` again, run `npm i --no-save playwright ffmpeg-static`, then `npm run media`. `npm run pictures` takes the homepage’s pictures again and needs the same packages.
+
+Icons are from [game-icons.net](https://game-icons.net), CC BY 3.0.
+
+## Copyright
+
+© 2026 Michael Drotar. All rights reserved. You're welcome to read the code, but not to copy or reuse it. Third-party parts keep their own licenses, listed in [third-party-notices.txt](public/third-party-notices.txt).

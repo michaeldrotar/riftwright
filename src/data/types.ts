@@ -1,0 +1,90 @@
+export type SlotType = 'head' | 'arm' | 'shoulder' | 'back' | 'legs' | 'mod';
+export type Tag = 'hive' | 'grave' | 'aegis' | 'brawl' | 'arcane' | 'siege' | 'shade' | 'shift' | 'works';
+export type DmgType = 'kin' | 'therm' | 'arc' | 'cryo' | 'void' | 'bio';
+export type Faction = 'brood' | 'choir' | 'husk';
+export type Mat = 'scrap' | 'bio' | 'crystal' | 'shard' | 'apex';
+export type Cost = Partial<Record<Mat, number>>;
+/** Ground that hinders a mech unless its legs are built for it. */
+export type Terrain = 'sand' | 'mud' | 'ice' | 'lava';
+
+/** Additive stats. Hull, armor, speed, shield, repair, carry and radar are absolute; the rest are fractions (0.1 = +10%). */
+export type StatKey =
+  | 'hull' | 'armor' | 'speed' | 'shield' | 'repair' | 'carry' | 'radar'
+  | 'hullPct' | 'speedPct' | 'shieldPct' | 'healing' | 'resist' | 'dodge' | 'thorns' | 'leech'
+  | 'dmg' | 'kin' | 'therm' | 'arc' | 'cryo' | 'void' | 'bio' | 'melee' | 'big'
+  | 'rate' | 'area' | 'range' | 'crit' | 'critDmg' | 'dur' | 'haste' | 'power' | 'summon' | 'magnet';
+export type Stats = Record<StatKey, number>;
+export type PStats = Partial<Stats>;
+
+/** Behaviour switches read by the simulation. The value is a strength, chance or stack count. */
+export type Flag =
+  | 'burnHit' | 'chillHit' | 'corrodeHit' | 'shockHit' | 'corpseBoom' | 'raise' | 'autoNova' | 'retaliate' | 'lastStand' | 'momentum'
+  | 'stationary' | 'execute' | 'giantSlayer' | 'killRefund' | 'droneExplode' | 'droneLeech' | 'shieldBurst' | 'phoenix' | 'meteor'
+  | 'formSurge' | 'ambush' | 'trail' | 'dashBlast' | 'shatter' | 'critChain' | 'flak' | 'frenzy' | 'retribution' | 'autoSeal' | 'freeDrone'
+  | 'thrallPower' | 'wildfire' | 'plague' | 'echo' | 'castStorm' | 'fourthShot' | 'focus' | 'thermalShock' | 'conduct' | 'undertow' | 'liveDrones'
+  | 'killZone' | 'extraSummon' | 'splitShot' | 'sureFooted'
+  | 'bunker' | 'tilt' | 'killHeal' | 'escort' | 'slowAura' | 'charge' | 'legCharge' | 'clinch' | 'counter' | 'autoMark' | 'formLong' | 'trample' | 'quickBuild' | 'sealLoop' | 'growth' | 'zapPick' | 'poiseAll';
+export type Flags = Partial<Record<Flag, number>>;
+
+export type WeaponKind = 'gun' | 'melee' | 'cone' | 'beam' | 'lob' | 'homing' | 'chain' | 'drone' | 'turret' | 'mines' | 'orbit' | 'nova' | 'strike' | 'well' | 'mender' | 'ward';
+/** What a weapon looks for when it picks a target. */
+export type Aim = 'near' | 'big' | 'pack' | 'fresh' | 'weak' | 'self';
+export type Status = 'burn' | 'chill' | 'shock' | 'corrode';
+export interface WeaponDef {
+  kind: WeaponKind; aim: Aim; dt: DmgType;
+  /** Damage per hit, attacks per second, reach in metres. */
+  dmg: number; rate: number; range: number;
+  speed?: number; spread?: number; size?: number;
+  /** Projectiles, mines or blades. */
+  count?: number;
+  /** Drones built per second. How many fly at once follows from this and how long each one lasts. */
+  make?: number;
+  splash?: number; arc?: number; pierce?: number; chain?: number; knock?: number; ramp?: number;
+  status?: Status; amt?: number; leech?: number; dur?: number; raise?: number;
+  /** Behaviour that mostly comes from major upgrades. */
+  crit?: number; execute?: number; boom?: number; freeze?: number; pull?: number; nth?: number; pool?: number; stun?: number; shield?: number; heal?: number;
+  /** Shots: fragments thrown at the first hit, aliens bounced on to, and firing all the way around. */
+  split?: number; bounce?: number; ring?: number;
+  /** Swings: damage of the cut that flies out, and of the second strike that follows. */
+  wave?: number; again?: number;
+  /** Kills: strength of the explosion in seconds of this weapon's fire, damage gained while the killing goes on, and seconds off ability recharges. */
+  bang?: number; hunger?: number; refund?: number;
+  /** Extra damage: taken by whatever it hits, dealt standing still, moving, with a shield up, and against big aliens. */
+  mark?: number; rooted?: number; moving?: number; poise?: number; giant?: number;
+  /** Blasts pull aliens in; the machines go for what it hits. */
+  suck?: number; paint?: number;
+  /** Machines: explosion at the end of their life, how many are built at once, and turrets that follow you. */
+  kami?: number; batch?: number; walk?: number;
+  /** Mines that roll, beams that sweep around, wells that stay with you. */
+  crawl?: number; sweep?: number; leash?: number;
+}
+/** An upgrade that changes how a part works. `add` is added to the weapon's numbers, `mul` multiplies them, `set` replaces them. */
+export interface Special { name: string; icon: string; text: string; add?: Partial<Record<keyof WeaponDef, number>>; mul?: Partial<Record<keyof WeaponDef, number>>; set?: Partial<WeaponDef>; flags?: Flags }
+
+export interface PartDef {
+  id: string; name: string; slot: SlotType; tier: 1 | 2 | 3 | 4; tags: Tag[]; desc: string; weight: number; cost: Cost;
+  stats?: PStats; flags?: Flags; weapon?: WeaponDef; ability?: string; icon: string;
+  /** Weapons only: the major upgrades it can take during a run. */
+  specials?: Special[];
+  /** Legs only: terrain that does not slow them. */
+  grip?: Terrain[];
+}
+export interface SlotDef { key: string; type: SlotType; label: string }
+export interface ChassisDef {
+  id: string; name: string; tier: 1 | 2 | 3 | 4; tag: Tag; role: string; desc: string; trait: string; cost: Cost;
+  slots: SlotDef[]; stats: PStats; flags?: Flags; ability?: string; scale: number;
+  /** Mounts wired to a button, in button order: whatever sits there can use its ability. 'chassis' is the frame's own. */
+  live: string[];
+}
+export interface AbilityDef {
+  id: string; name: string; icon: string; kind: 'offense' | 'defense' | 'mobility' | 'summon' | 'form'; cd: number; dt?: DmgType;
+  /** Numbers shown as {1} {2} {3} in desc; the ones flagged in `scaled` grow with ability power. */
+  v: number[]; scaled: boolean[]; desc: string;
+}
+export interface EnemyDef {
+  id: string; name: string; faction: Faction; desc: string; hp: number; dmg: number; speed: number; r: number;
+  /** Reach of its attack beyond its own body, seconds between attacks, and seconds of warning before one lands. */
+  range: number; atkCd: number; windup: number;
+  ai: 'melee' | 'ranged' | 'burst' | 'leap' | 'charge' | 'artillery' | 'support' | 'summon' | 'blink' | 'drain' | 'static' | 'runner';
+  dt: DmgType; xp: number; armor?: number; flying?: boolean; frontShield?: number; big?: boolean; weak?: DmgType; tough?: DmgType;
+}
