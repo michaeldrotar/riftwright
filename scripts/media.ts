@@ -97,6 +97,8 @@ async function record(want: string[]) {
       const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 })
       page.on('pageerror', (e: Error) => console.log(e.message))
       await page.addInitScript(`window.__name = (f) => f; window.enter = ${enter}`) // tsx names functions with a helper the page lacks
+      // Time stands still until the camera rolls, so that every recording of the same game is the same.
+      await page.addInitScript(() => { const next = requestAnimationFrame.bind(window); performance.now = () => 0; window.requestAnimationFrame = (f) => next(() => f(0)) })
       await page.goto(server.resolvedUrls!.local[0] + 'play')
       await page.waitForFunction('window.game?.G.hangar')
       await page.evaluate(prepare, { W, H, FPS, SOURCES })
