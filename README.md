@@ -39,11 +39,11 @@ Menus work with a stick or D-pad, arrow keys, mouse or touch.
 
 ## Everything in the game
 
-[/dev](https://riftwright.stayputgames.com/dev) lists every front, alien, boss, quest, frame, part, upgrade and unlock, how they connect, and sample builds that use every part. It reads the game's own data and draws its pictures with the game's renderer. Nothing in the game links to it.
+[/admin/dev](https://riftwright.stayputgames.com/admin/dev) lists every front, alien, boss, quest, frame, part, upgrade and unlock, how they connect, and sample builds that use every part. It reads the game's own data and draws its pictures with the game's renderer. Only an admin can open it, or anyone in a local copy, like everything under [/admin](https://github.com/michaeldrotar/stay-put-games#admin-pages).
 
 ## The best mechs
 
-[/best](https://riftwright.stayputgames.com/best) ranks the mechs that players keep in their Stay Put Games accounts by how far they got, and draws each with the parts it had then. Only the site's owner can see it, after signing in. The [studio's save store](https://github.com/michaeldrotar/stay-put-games#deploy-the-store) decides who that is.
+[/admin/best](https://riftwright.stayputgames.com/admin/best) ranks the mechs that players keep in their Stay Put Games accounts by how far they got, and draws each with the parts it had then. Only an admin can see it, while signed in. A local copy opens without an account, but needs one to read any saves. The [studio's save store](https://github.com/michaeldrotar/stay-put-games#deploy-the-store) decides who that is.
 
 ## Counting visits and play
 
@@ -74,6 +74,7 @@ Players who sign in also keep them in their [Stay Put Games account](https://git
 | `src/render` | Three.js scenes, models and effects |
 | `src/ui` | Menus and battle HUD |
 | `src/site` | The homepage. [`shown.ts`](src/site/shown.ts) picks the mechs it shows and the parts visitors can build with |
+| `src/admin` | Keeps the pages under `/admin` to admins |
 | `src/best` | The page that ranks players' mechs |
 | `src/dev` | The page that lists everything, and the sample builds |
 

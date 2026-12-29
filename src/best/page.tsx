@@ -1,39 +1,30 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { MAP } from '../data/maps'
 import { CHASSIS, PARTS } from '../data/parts'
+import { store } from '../admin/admin'
 import { Lazy, clock } from '../dev/bits'
 import { mechPhoto } from '../dev/shots'
 import { rank, type Entry } from './rank'
 
-/** The studio's shared sign-in: https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account */
-interface Session { available: boolean; followUser(on: (user: string | null) => void): Promise<void>; signIn(): Promise<void>; store(name: 'browse', args: { game: string; cursor: string | null }): Promise<{ saves: { data: string }[]; next: string | null }> }
-const SESSION = new URL('session.js', import.meta.env.VITE_ACCOUNT ?? 'https://www.stayputgames.com/account/account.js').href
 const SHOWN = 100
 
 export function Page() {
-  const [session, open] = useState<Session | null>(null), [saves, add] = useState<string[]>([]), [says, say] = useState('Opening the books…')
+  const [saves, add] = useState<string[]>([]), [says, say] = useState('Reading the workshops…')
   useEffect(() => {
-    let asked = 0
-    const read = async (s: Session, user: string | null) => {
-      const mine = ++asked; add([])
-      if (!user) return say('Sign in as the site’s owner to see them.')
-      say('Reading the workshops…')
-      try {
-        for (let cursor: string | null = null, more = true; more; more = cursor !== null) {
-          const page = await s.store('browse', { game: 'riftwright', cursor }); if (mine !== asked) return
-          cursor = page.next; add((all) => [...all, ...page.saves.map((x) => x.data)])
-        }
-        say('')
-      } catch (e) { if (mine === asked) say((e as { refused?: string }).refused ?? 'The workshops can’t be reached right now.') }
+    const read = async () => {
+      for (let cursor: string | null = null, more = true; more; more = cursor !== null) {
+        const page: { saves: { data: string }[]; next: string | null } = await store('browse', { game: 'riftwright', cursor })
+        cursor = page.next; add((all) => [...all, ...page.saves.map((x) => x.data)])
+      }
+      say('')
     }
-    import(/* @vite-ignore */ SESSION).then(async (s: Session) => { if (!s.available) throw new Error('No accounts here'); await s.followUser((user) => { open(user ? null : s); void read(s, user) }) }).catch((e) => { console.warn(e); say('Accounts aren’t open yet.') })
+    read().catch((e) => say(e.refused ?? 'The workshops can’t be reached right now.'))
   }, [])
   const all = useMemo(() => rank(saves), [saves])
   return <main class="best">
-    <p><a class="home" href="/">Riftwright</a></p>
+    <p><a class="home" href="/admin">Admin</a></p>
     <h1>The best mechs</h1>
     <p role="status">{says || (all.length ? `${all.length.toLocaleString('en-US')} ${all.length === 1 ? 'mech has' : 'mechs have'} been out, from ${saves.length.toLocaleString('en-US')} ${saves.length === 1 ? 'workshop' : 'workshops'}.${all.length > SHOWN ? ` These are the best ${SHOWN}.` : ''}` : 'No mech in an account has been out yet.')}</p>
-    {session && <button type="button" onClick={() => { session.signIn().catch(() => say('Sign-in didn’t load.')) }}>Sign in</button>}
     <ol>{all.slice(0, SHOWN).map((e, i) => <Mech key={e.id} e={e} place={i + 1} />)}</ol>
   </main>
 }

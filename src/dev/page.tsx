@@ -28,7 +28,7 @@ export function Page() {
   useEffect(() => { const o = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) at(e.target.id); }, { rootMargin: '-20% 0px -75%' }); for (const e of main.current!.querySelectorAll('.x-section')) o.observe(e); return () => o.disconnect(); }, []);
   // On a phone the sections are a strip that follows along
   const strip = useRef<HTMLDivElement>(null); useEffect(() => { const s = strip.current!, on = s.querySelector<HTMLElement>('.on'); if (on && s.scrollWidth > s.clientWidth) s.scrollTo({ left: on.offsetLeft - s.offsetLeft - s.clientWidth / 3 }); }, [here]);
-  return <div class="x-page"><nav class="x-nav"><a class="x-logo" href="/">Riftwright</a><label class="x-find"><Icon n="magnifying-glass" /><input type="search" value={q} placeholder="Search everything" aria-label="Search everything" onInput={(e) => set(e.currentTarget.value)} /></label>
+  return <div class="x-page"><nav class="x-nav"><a class="x-logo" href="/admin">Admin</a><label class="x-find"><Icon n="magnifying-glass" /><input type="search" value={q} placeholder="Search everything" aria-label="Search everything" onInput={(e) => set(e.currentTarget.value)} /></label>
     <div class="x-links" ref={strip}>{NAV.map(([t, items]) => <div key={t}><h4>{t}</h4>{items.map(([id, name, n]) => <a key={id} href={'#' + id} class={here === id ? 'on' : ''} aria-current={here === id || undefined}>{name}{n !== undefined && <em>{n}</em>}</a>)}</div>)}</div></nav>
     <main ref={main}>{hits !== null && <p class="x-hits" role="status">{hits ? `${hits} ${hits === 1 ? 'entry mentions' : 'entries mention'} “${q.trim()}”` : `Nothing mentions “${q.trim()}”`} <button type="button" onClick={() => set('')}>Show everything</button></p>}{body}</main></div>;
 }

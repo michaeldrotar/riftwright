@@ -3,7 +3,6 @@
 .best { padding: clamp(1.2rem, 4vw, 3rem) var(--side) clamp(4rem, 9vw, 7.5rem); }
 .best h1 { margin: .8rem 0 1.2rem; font-size: clamp(3.2rem, 11vw, 7rem); }
 .home { display: inline-flex; align-items: center; min-height: 2.8rem; font: 600 1.4rem var(--cond); }
-.best > button { margin-top: 1.2rem; }
 .best > ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: 1rem; margin-top: 2.4rem; }
 .best > ol > li { display: grid; grid-template-columns: minmax(7rem, 1fr) 1.15fr; gap: 1.2rem; align-items: start; padding: 1.2rem; background: var(--plate); }
 .photo { display: block; aspect-ratio: 1; } .photo img { width: 100%; } .photo .ic { width: 40%; margin: 30%; opacity: .3; }

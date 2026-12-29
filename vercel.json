@@ -4,5 +4,7 @@
   "framework": "vite",
   "cleanUrls": true,
   "trailingSlash": false,
-  "rewrites": [{ "source": "/ingest/(.*)", "destination": "https://us.i.posthog.com/$1" }]
+  "redirects": [{ "source": "/:page(best|dev)", "destination": "/admin/:page", "permanent": true }],
+  "rewrites": [{ "source": "/ingest/(.*)", "destination": "https://us.i.posthog.com/$1" }],
+  "headers": [{ "source": "/admin(/.*)?", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }]
 }
