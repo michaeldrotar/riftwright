@@ -1,5 +1,5 @@
 /**
- * Records the demo video by playing the game: sample builds from /dev on real fronts, joined partway through a run.
+ * Records the demo video by playing the game: sample builds from /admin/dev on real fronts, joined partway through a run.
  *   npm i --no-save playwright ffmpeg-static
  *   npm run media                   writes public/media/demo.mp4 and demo.jpg
  *   npm run media -- bay boss       only these shots, one file each, in the system's temp folder
