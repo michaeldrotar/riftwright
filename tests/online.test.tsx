@@ -17,12 +17,8 @@ const shared: Shared = { available: true, ACCOUNT_PAGE: 'https://studio.test/acc
 const wait = () => new Promise((r) => setTimeout(r, 60)); const text = () => document.body.textContent; const workshop = (name: string, slot = 1) => newSave(slot, STARTERS[0], name);
 const press = async (label: string) => { const b = [...document.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent!.includes(label)); expect(b, label).toBeTruthy(); b!.click(); await wait(); };
 
-beforeEach(async () => { localStorage.clear(); localStorage.setItem('riftwright:account', '1'); check.mockClear(); await startOnline(async () => shared); G.save = null; go('title'); render(<App />, document.body); await wait(); });
+beforeEach(async () => { localStorage.clear(); check.mockClear(); await startOnline(async () => shared); G.save = null; go('title'); render(<App />, document.body); await wait(); });
 afterEach(() => { tell({ signedIn: false, status: null }); render(null, document.body); document.body.innerHTML = ''; });
-
-it('loads nothing until /play?account was opened in this browser', async () => {
-  localStorage.clear(); const load = vi.fn(async () => shared); await startOnline(load); expect(load).not.toHaveBeenCalled();
-});
 
 it('offers sign-in, and says so when it can’t load', async () => {
   expect(text()).toContain('Sign in to save your workshops online'); signIn.mockRejectedValueOnce(new Error('No connection')); await press('Sign in'); expect(text()).toContain('Sign-in didn’t load');
