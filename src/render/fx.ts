@@ -12,7 +12,7 @@ const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribu
 export interface POpt { drag?: number; grav?: number; grow?: number; solid?: number; stretch?: number; hot?: number }
 /** GPU-simulated particles in a ring buffer. */
 export class Particles {
-  mesh: THREE.Mesh; private i = 0; private lo = 1e9; private hi = -1; private at: THREE.InstancedBufferAttribute[] = []; density = 1;
+  mesh: THREE.Mesh; private i = 0; private lo = 1e9; private hi = -1; private at: THREE.InstancedBufferAttribute[] = []; density = 1; held = false; private since = 0;
   constructor(private cap = 7000) {
     const g = quad(); for (const n of ['aP', 'aV', 'aC', 'aO']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); if (n === 'aP') (a.array as Float32Array).fill(-99); g.setAttribute(n, a); this.at.push(a); } const h = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); g.setAttribute('aH', h); this.at.push(h); g.instanceCount = cap;
     const m = new THREE.ShaderMaterial({ ...PRE, uniforms: { uTime }, vertexShader: `attribute vec4 aP,aV,aC,aO;attribute float aH;uniform float uTime;varying vec2 vU;varying vec4 vC;varying float vS;varying float vK;
@@ -22,7 +22,10 @@ export class Particles {
       fragmentShader: `varying vec2 vU;varying vec4 vC;varying float vS;varying float vK;${NOISE}void main(){float d=length(vU);if(d>1.)discard;if(vS>.5){float n=vn(vec3(vU*2.2+vK*20.,vC.a*2.));float a=smoothstep(1.,.35,d+n*.55-.2)*vC.a*min(1.,(1.-vC.a)*9.)*(vS-.5)*2.;gl_FragColor=vec4(vC.rgb*(.75+.5*n)*a,a);}else{float g=pow(1.-d,1.7);gl_FragColor=vec4(vC.rgb*g*vC.a*1.15+vec3(.6)*pow(1.-d,6.)*vC.a*min(1.,max(vC.r,vC.b)),0.);}}` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
   }
+  /** Before emitting what smokes or sparks all the time: lets it out at most 60 times a second, however many frames are drawn. */
+  hold(dt: number) { this.since += dt; this.held = dt <= 0.01 && this.since < 1 / 60; if (!this.held) this.since = dt > 0.01 ? 0 : this.since - 1 / 60; }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, c: THREE.Color, o: POpt = {}) {
+    if (this.held) return;
     const i = this.i; this.i = (i + 1) % this.cap; const [P, V, K, O, H] = this.at; const h = o.hot ?? 1; P.setXYZW(i, x, y, z, uTime.value); V.setXYZW(i, vx, vy, vz, life); K.setXYZW(i, c.r * h, c.g * h, c.b * h, size); O.setXYZW(i, o.drag ?? 1.5, o.grav ?? 0, o.grow ?? 0, o.solid ? 0.5 + o.solid * 0.5 : 0); H.setX(i, o.stretch ?? 0); if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i;
   }
   burst(n: number, x: number, y: number, z: number, sp: number, life: number, size: number, c: THREE.Color, o: POpt & { up?: number; flat?: number } = {}) { n = Math.ceil(n * this.density); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, e = (Math.random() * 2 - 1) * (1 - (o.flat ?? 0)), r = Math.sqrt(Math.max(0, 1 - e * e)), s = sp * (0.35 + Math.random() * 0.75); this.emit(x, y, z, Math.cos(a) * r * s, Math.abs(e) * s * (o.up ?? 1), Math.sin(a) * r * s, life * (0.6 + Math.random() * 0.6), size * (0.6 + Math.random() * 0.7), c, o); } }
