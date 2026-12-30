@@ -21,3 +21,4 @@ it('keeps the volumes while muted', () => {
   setSettings({ master: 0.6, sfx: 0.3, music: 0.2 }); setSettings({ muted: true }); setSettings({ muted: false });
   expect(G.settings).toEqual({ ...DEFAULTS, master: 0.6, sfx: 0.3, music: 0.2 });
 });
+it('pauses with Esc alone', () => { input.setLayer('battle'); press('KeyP'); expect(did).toEqual([]); press('Escape'); expect(did).toEqual(['pause']); });

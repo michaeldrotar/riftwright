@@ -43,7 +43,7 @@ export class Battle {
   }
   private keep() { G.save!.run = structuredClone(this.result(false)); persist(); this.keepT = 10; }
   act = (a: Action) => {
-    const p = this.press, i = AB_KEYS.indexOf(a); if (this.w.over) { if ((i >= 0 || a === 'pause') && this.w.endT > 1.5) this.finish(); return; } if (i >= 0) { p.ab[i] = true; this.nudge(i); } else if (a === 'pick0' || a === 'pick1' || a === 'pick2') p.pick = +a[4]; else if (a === 'reroll') p.reroll = true; else if (a === 'map') { this.big = !this.big; click(); refresh(); } else if (a === 'pause') this.pause();
+    const p = this.press, i = AB_KEYS.indexOf(a); if (this.w.over) { if ((i >= 0 || a === 'pause') && this.w.endT > 1.5) this.finish(); return; } if (i >= 0) { p.ab[i] = true; this.nudge(i); } else if (a === 'pick0' || a === 'pick1' || a === 'pick2') p.pick = +a[4]; else if (a === 'reroll') p.reroll = true; else if (a === 'map' || (a === 'pause' && this.big && input.device === 'keys')) { this.big = !this.big; click(); refresh(); } else if (a === 'pause') this.pause();
   };
   private nudge(i: number) { const e = this.root?.querySelectorAll<HTMLElement>('.ab')[i], a = this.w.abs[i]; if (!e || !a) return; e.classList.remove('used', 'empty'); void e.offsetWidth; e.classList.add(a.charges > 0 ? 'used' : 'empty'); }
   pause() { if (this.paused || this.w.over || this.done) return; this.paused = true; this.big = false; this.stick = null; this.cursor = null; input.setLayer('menu'); input.onAction = menuAction; click('back'); refresh(); }
