@@ -20,7 +20,7 @@ const made = new Map<string, Promise<unknown>>();
 const once = <T>(key: string, make: () => T | Promise<T>): Promise<T> => { let p = made.get(key) as Promise<T> | undefined; if (!p) { p = new Promise((ok, no) => queue.push(async () => { try { ok(await make()); } catch (e) { no(e); } })); made.set(key, p); if (!busy) work(); } return p; };
 
 /** "arm:rivetgun", "chassis:rivet", "alien:skitter". Modules have no model. */
-export const portrait = (key: string) => once(key, () => { thumbs.get(key); thumbs.tick(1); return thumbs.get(key); });
+export const portrait = (key: string) => once(key, () => thumbs.now(key));
 export const mechPhoto = (look: MechLook) => once(JSON.stringify(look), () => thumbs.mech(look));
 export const photo = (s: Sample) => mechPhoto(lookOf(sampleMech(s)));
 
