@@ -4,8 +4,8 @@ import { migrate } from '../game/migrate';
 import { RETIRED, SKILLS } from '../data/skills';
 
 const KEY = 'riftwright';
-export interface Settings { master: number; sfx: number; music: number; muted: boolean; quality: Quality | 'auto'; full: boolean; shake: number; scale: number; numbers: boolean; reduced: boolean; tips: boolean }
-export const DEFAULTS: Settings = { master: 0.8, sfx: 0.8, music: 0.5, muted: false, quality: 'auto', full: false, shake: 1, scale: 1, numbers: true, reduced: false, tips: true };
+export interface Settings { master: number; sfx: number; music: number; muted: boolean; quality: Quality | 'auto'; full: boolean; backgroundLimit: boolean; shake: number; scale: number; numbers: boolean; reduced: boolean; tips: boolean }
+export const DEFAULTS: Settings = { master: 0.8, sfx: 0.8, music: 0.5, muted: false, quality: 'auto', full: false, backgroundLimit: false, shake: 1, scale: 1, numbers: true, reduced: false, tips: true };
 const read = (k: string) => { try { return localStorage.getItem(`${KEY}:${k}`); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(`${KEY}:${k}`, v); return true; } catch { return false; } };
 

@@ -35,8 +35,8 @@ async function boot() {
   let last = performance.now(), saveT = 0, timer = 0;
   const frame = (now: number) => {
     const s = clamp((now - last) / 1000, 0, 0.3), b = battle; last = now; input.poll(now); if (G.save && !document.hidden) { G.save.playtime += s; saveT += s; if (saveT > 30) { saveT = 0; persist(); } }
-    const dt = pace.step(now, !battle?.paused); if (dt !== null) G.gfx.work(!!b);
-    if (dt === null) { /* the last picture still stands */ } else if (b) { b.frame(dt); G.gfx.pace(dt * 1000); if (battle === b) G.gfx.render(b.v.scene, b.v.cam); } else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam); }
+    pace.slow = G.settings.backgroundLimit && !document.hasFocus(); const dt = pace.step(now, !battle?.paused); if (dt !== null) G.gfx.work(!!b);
+    if (dt === null) { /* the last picture still stands */ } else if (b) { b.frame(dt); if (!pace.slow) G.gfx.pace(dt * 1000); if (battle === b) G.gfx.render(b.v.scene, b.v.cam); } else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam); }
     if (!b) G.thumbs.tick(1);
   };
   const loop = (now: number) => {
