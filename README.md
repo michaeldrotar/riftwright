@@ -20,6 +20,7 @@ npm run dev    # http://localhost:5290/play
 | Take an upgrade | D-pad left, up, right | 1 2 3 | Tap the card |
 | Reroll | D-pad down | 4 | Button |
 | Map, pause | View, Menu | Tab, Esc | Buttons |
+| Mute | In settings | M | In settings |
 
 Menus work with a stick or D-pad, arrow keys, mouse or touch.
 
