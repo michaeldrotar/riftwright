@@ -15,6 +15,9 @@ it('draws every other frame on displays faster than 100 a second', () => { for (
 it('draws every frame a faster display offers when asked to', () => {
   const p = new Pace(); expect(run(p, 0, 1, 120, true).drawn).toBe(60); p.full = true; const { drawn, passed } = run(p, 1000, 1, 120, true); expect(drawn).toBe(120); expect(passed).toBeCloseTo(1, 1);
 });
+it('draws about 30 frames a second while slowed down, whatever else was asked for', () => {
+  for (const hz of [60, 120]) { const p = new Pace(); p.full = p.slow = true; const { drawn, passed } = run(p, 0, 2, hz, true); expect(drawn).toBe(60); expect(passed).toBeCloseTo(2, 1); p.slow = false; expect(run(p, 2000, 1, hz, true).drawn).toBe(hz); }
+});
 it('draws evenly on browsers that only tell the time in whole milliseconds', () => {
   const p = new Pace(), drawn: number[] = []; for (let i = 1; i <= 240; i++) if (p.step(Math.round((i * 1000) / 120), true) !== null) drawn.push(i); expect(drawn).toEqual(Array.from({ length: 120 }, (_, i) => i * 2 + 1));
 });
