@@ -3,17 +3,17 @@ import { sharedKey } from 'stubworks/keys';
 
 /** One place that reads the keyboard, mouse, gamepad and touch, so menus and battles only see actions. */
 export type Device = 'mouse' | 'keys' | 'pad' | 'touch';
-export type Action = 'ab0' | 'ab1' | 'ab2' | 'ab3' | 'pick0' | 'pick1' | 'pick2' | 'reroll' | 'map' | 'pause' | 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'prev' | 'next';
+export type Action = 'ab0' | 'ab1' | 'ab2' | 'ab3' | 'pick0' | 'pick1' | 'pick2' | 'reroll' | 'map' | 'pause' | 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'menu' | 'prev' | 'next';
 type Layer = 'menu' | 'battle';
 
 const KEYS: Record<Layer, Record<string, Action>> = {
   battle: { Space: 'ab0', KeyQ: 'ab1', KeyE: 'ab2', KeyR: 'ab3', Digit1: 'pick0', Digit2: 'pick1', Digit3: 'pick2', Digit4: 'reroll', Tab: 'map', Escape: 'pause' },
-  menu: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back', KeyQ: 'prev', KeyE: 'next' },
+  menu: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'menu', KeyQ: 'prev', KeyE: 'next' },
 };
 /** Standard gamepad layout: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 D-pad. */
 const PAD: Record<Layer, Record<number, Action>> = {
   battle: { 2: 'ab0', 0: 'ab1', 1: 'ab2', 3: 'ab3', 7: 'ab0', 14: 'pick0', 12: 'pick1', 15: 'pick2', 13: 'reroll', 8: 'map', 9: 'pause' },
-  menu: { 0: 'ok', 1: 'back', 4: 'prev', 5: 'next', 9: 'back' },
+  menu: { 0: 'ok', 1: 'back', 4: 'prev', 5: 'next', 9: 'menu' },
 };
 const GLYPH: Record<'keys' | 'pad', Partial<Record<Action, string>>> = {
   keys: { ab0: 'Space', ab1: 'Q', ab2: 'E', ab3: 'R', pick0: '1', pick1: '2', pick2: '3', reroll: '4', map: 'Tab', pause: 'Esc', ok: 'Enter', back: 'Esc', prev: 'Q', next: 'E' },

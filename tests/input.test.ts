@@ -1,13 +1,18 @@
 // @vitest-environment happy-dom
+import { h, render } from 'preact';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { input, type Action } from '../src/core/input';
 import { DEFAULTS } from '../src/core/save';
-import { G, setSettings } from '../src/ui/state';
+import { App } from '../src/ui/app';
+import { menuAction } from '../src/ui/nav';
+import { G, go, setSettings } from '../src/ui/state';
 
 vi.mock('../src/audio/audio', () => ({ audio: { play: () => { }, apply: () => { }, vol: {}, mood: '' } }));
 
 let muted = 0, did: Action[] = []; input.start(); input.onMute = () => { muted++; }; input.onAction = (a) => { did.push(a); };
 beforeEach(() => { muted = 0; did = []; document.body.innerHTML = '<input id="name"><input id="volume" type="range">'; });
+const pad = { connected: true, id: 'pad', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; let now = 0;
+Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] }); dispatchEvent(new Event('gamepadconnected')); const wait = (ms: number) => { for (const end = now + ms; now < end;) input.poll(now += 16); };
 const press = (code: string, o: KeyboardEventInit = {}, on: EventTarget = document.body) => on.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...o }));
 
 it('mutes with M in menus and in battle, where Tab opens the map', () => {
@@ -24,10 +29,15 @@ it('keeps the volumes while muted', () => {
 it('pauses with Esc alone', () => { input.setLayer('battle'); press('KeyP'); expect(did).toEqual([]); press('Escape'); expect(did).toEqual(['pause']); });
 
 it('moves the menu with a controller, but not in the direction held while pausing', () => {
-  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, id: 'pad', axes: [0, 0], buttons }; let now = 0;
-  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] }); dispatchEvent(new Event('gamepadconnected')); const wait = (ms: number) => { for (const end = now + ms; now < end;) input.poll(now += 16); };
+  const { buttons } = pad;
   input.setLayer('battle'); input.onAction = (a) => { did.push(a); if (a === 'pause') input.setLayer('menu'); };
   pad.axes[1] = 1; wait(1000); expect(did).toEqual([]); buttons[9].pressed = true; wait(1000); expect(did).toEqual(['pause']);
   pad.axes[1] = 0; wait(50); pad.axes[1] = 1; wait(50); expect(did).toEqual(['pause', 'down']); wait(1000); expect(did.length).toBeGreaterThan(5);
   pad.axes[1] = 0; wait(50); did = []; buttons[15].pressed = buttons[0].pressed = true; wait(50); expect(did).toEqual(['ok', 'right']);
+});
+it('opens and closes the settings on the title screen with Start and Esc, but not with B', async () => {
+  const hold = async (i: number) => { pad.buttons[i].pressed = true; wait(50); pad.buttons[i].pressed = false; wait(50); await shown(); }, shown = () => new Promise((r) => setTimeout(r, 60)), open = () => !!document.querySelector('.settings');
+  input.setLayer('menu'); input.onAction = menuAction; for (const b of pad.buttons) b.pressed = false; pad.axes[1] = 0; wait(50); document.body.innerHTML = ''; go('title'); render(h(App, {}), document.body); await shown();
+  await hold(1); expect(open()).toBe(false); await hold(9); expect(open()).toBe(true); await hold(9); expect(open()).toBe(false);
+  press('Escape'); await shown(); expect(open()).toBe(true); press('Escape'); await shown(); expect(open()).toBe(false); render(null, document.body);
 });
