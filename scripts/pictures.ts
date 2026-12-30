@@ -34,7 +34,7 @@ const JOBS: Record<string, () => Promise<void>> = {
       })
       for (let i = 0; i < 240; i++) hangar.update(1 / 60, true) // sparks, dust and joints settle
       hangar.pulse.clear(); hangar.key.intensity = 115
-      hangar.update(0, true); gfx.render(hangar.scene, hangar.cam, 0); return gfx.canvas.toDataURL('image/webp', 0.82)
+      hangar.update(0, true); gfx.render(hangar.scene, hangar.cam); return gfx.canvas.toDataURL('image/webp', 0.82)
     }, { w, h }))
     await page.close()
   },
@@ -75,7 +75,7 @@ async function take(shots: { name: string; look: Look }[], at: { w: number; h: n
       const h = innerHeight * 0.9; hangar.frame = { x: innerWidth * 0.5 - h * 0.6, y: innerHeight * 0.03, w: h * 1.2, h }
     }
     hangar.setMech(null); hangar.setMech(make(look)); hangar.pulse.clear()
-    hangar.update(0, true); gfx.render(hangar.scene, hangar.cam, 0)
+    hangar.update(0, true); gfx.render(hangar.scene, hangar.cam)
     const c = Object.assign(document.createElement('canvas'), { width: at.w, height: at.h }), g = c.getContext('2d')!
     g.imageSmoothingQuality = 'high'; g.drawImage(gfx.canvas, 0, 0, at.w, at.h)
     return c.toDataURL('image/webp', 0.8)
