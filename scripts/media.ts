@@ -169,7 +169,7 @@ async function prepare({ W, H, FPS, SOURCES }: { W: number; H: number; FPS: numb
   }
   w.frame = () => {
     for (let i = 0; i < 60 / FPS; i++) step()
-    gfx.render(scene, cam, 1 / FPS); g.drawImage(gfx.canvas, 0, 0, W, H)
+    gfx.render(scene, cam); g.drawImage(gfx.canvas, 0, 0, W, H)
     return out.toDataURL('image/jpeg', 0.97)
   }
 }

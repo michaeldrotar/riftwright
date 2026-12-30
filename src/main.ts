@@ -34,8 +34,8 @@ async function boot() {
   let last = performance.now(), saveT = 0;
   const loop = (now: number) => {
     requestAnimationFrame(loop); const ms = now - last; last = now; const dt = Math.min(0.1, ms / 1000); input.poll(now); if (G.save && !document.hidden) { G.save.playtime += dt; saveT += dt; if (saveT > 30) { saveT = 0; persist(); } }
-    G.gfx.work(!!battle); if (battle) { const b = battle; b.frame(dt); G.gfx.pace(ms); if (battle === b) G.gfx.render(b.v.scene, b.v.cam, dt); }
-    else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam, dt); G.thumbs.tick(1); }
+    G.gfx.work(!!battle); if (battle) { const b = battle; b.frame(dt); G.gfx.pace(ms); if (battle === b) G.gfx.render(b.v.scene, b.v.cam); }
+    else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam); G.thumbs.tick(1); }
   };
   countLeaving(); requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }

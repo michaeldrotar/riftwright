@@ -11,7 +11,7 @@ import { SAMPLES, type Sample } from './builds';
 import { sampleMech } from './mechs';
 
 /** Paints everything the page shows with the game's own renderer, one picture at a time and only when asked. */
-const gfx = new Gfx(document.createElement('canvas')), thumbs = new Thumbs(gfx);
+const gfx = new Gfx(document.createElement('canvas'), true), thumbs = new Thumbs(gfx);
 const queue: (() => Promise<void>)[] = []; let busy = false; const pause = () => new Promise((ok) => setTimeout(ok, 4));
 const drain = async () => { for (let j = queue.shift(); j; j = queue.shift()) { await j(); await pause(); } };
 const work = async () => { busy = true; await drain(); busy = false; };
