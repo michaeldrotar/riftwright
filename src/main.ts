@@ -22,13 +22,13 @@ import { battle, startBattle } from './ui/battle';
 import { countLeaving } from './ui/counts';
 import { menuAction } from './ui/nav';
 import { startOnline } from './ui/online';
-import { G, applySettings, pace, persist, refresh } from './ui/state';
+import { G, applySettings, pace, persist, refresh, setSettings } from './ui/state';
 
 const view = document.getElementById('view') as HTMLCanvasElement;
 async function boot() {
   await Promise.all(["800 40px 'Big Shoulders Stencil Variable'", "500 16px 'Barlow'", "600 16px 'Barlow Condensed'"].map((f) => document.fonts.load(f))).catch(() => { });
   G.gfx = new Gfx(view); G.hangar = new HangarView(G.gfx); G.thumbs = new Thumbs(G.gfx); G.startBattle = startBattle; let queued = false; G.thumbs.onReady = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; refresh(); }, 60); };
-  applySettings(); addEventListener('resize', applySettings); audio.mood = 'title'; input.start(); input.onAction = menuAction; input.onDevice = refresh; render(h(App, {}), document.getElementById('ui')!);
+  applySettings(); addEventListener('resize', applySettings); audio.mood = 'title'; input.start(); input.onAction = menuAction; input.onDevice = refresh; input.onMute = () => setSettings({ muted: !G.settings.muted }); render(h(App, {}), document.getElementById('ui')!);
   for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => audio.unlock(), { capture: true });
   // Turning the mech on its table
   let drag = false; view.addEventListener('pointerdown', (e) => { if (G.screen === 'home' && e.button === 0) { drag = true; view.setPointerCapture(e.pointerId); } }); view.addEventListener('pointermove', (e) => { if (drag) G.hangar.drag(e.movementX, e.movementY); }); for (const e of ['pointerup', 'pointercancel'] as const) view.addEventListener(e, () => { drag = false; }); view.addEventListener('wheel', (e) => { if (G.screen === 'home') G.hangar.wheel(e.deltaY); }, { passive: true }); addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault(); });

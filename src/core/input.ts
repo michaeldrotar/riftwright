@@ -4,7 +4,7 @@ export type Action = 'ab0' | 'ab1' | 'ab2' | 'ab3' | 'pick0' | 'pick1' | 'pick2'
 type Layer = 'menu' | 'battle';
 
 const KEYS: Record<Layer, Record<string, Action>> = {
-  battle: { Space: 'ab0', KeyQ: 'ab1', KeyE: 'ab2', KeyR: 'ab3', Digit1: 'pick0', Digit2: 'pick1', Digit3: 'pick2', Digit4: 'reroll', Tab: 'map', KeyM: 'map', Escape: 'pause', KeyP: 'pause' },
+  battle: { Space: 'ab0', KeyQ: 'ab1', KeyE: 'ab2', KeyR: 'ab3', Digit1: 'pick0', Digit2: 'pick1', Digit3: 'pick2', Digit4: 'reroll', Tab: 'map', Escape: 'pause', KeyP: 'pause' },
   menu: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back', KeyQ: 'prev', KeyE: 'next' },
 };
 /** Standard gamepad layout: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 D-pad. */
@@ -25,6 +25,7 @@ class Input {
   /** Called for every press; the menus and the battle screen take turns owning it. */
   onAction: (a: Action) => void = () => { };
   onDevice: () => void = () => { };
+  /** M, on every screen. */ onMute: () => void = () => { };
   /** A gamepad is connected. It only answers when polled. */ pad = false;
   private down = new Set<string>(); private held = new Set<number>(); private stick = { x: 0, z: 0 }; private rep = { a: '' as Action | '', t: 0 };
   /** Set by the battle screen: the touch stick, and the way from the mech to a held mouse button. */
@@ -32,7 +33,7 @@ class Input {
 
   start() {
     addEventListener('keydown', (e) => {
-      if (typing(e) && e.code !== 'Escape') return; if (e.metaKey || e.ctrlKey || e.altKey) return; this.use('keys'); if (MOVE[e.code]) this.down.add(e.code);
+      if (typing(e) && e.code !== 'Escape') return; if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.code === 'KeyM') { if (!e.repeat) this.onMute(); return; } this.use('keys'); if (MOVE[e.code]) this.down.add(e.code);
       const a = KEYS[this.layer][e.code]; if (!a) return; if (this.layer === 'battle' || /^Arrow/.test(e.code)) e.preventDefault(); if (e.repeat && !/up|down|left|right/.test(a)) return; this.onAction(a);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code)); addEventListener('blur', () => this.clear());

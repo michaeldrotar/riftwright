@@ -21,5 +21,5 @@ export function App() {
   // A button that was just used can disappear. Without a pointer, focus has to land somewhere.
   useEffect(() => { const moved = shown.current !== s; shown.current = s; if (s !== 'battle' && (input.device === 'keys' || input.device === 'pad') && (moved || !document.activeElement || document.activeElement === document.body)) focusFirst(); });
   return <><div class={'screen s-' + s} key={s}>{lost ? <Empty icon="hazard-sign">No workshop is open. <Btn onClick={() => go('title')}>Back to title</Btn></Empty> : s === 'title' ? <Title /> : s === 'new' ? <NewGame /> : s === 'home' ? <Home /> : s === 'result' && G.settled ? <ResultScreen r={G.settled} /> : s === 'battle' && BattleHud ? <BattleHud /> : null}</div>
-    {G.modal && <Modal />}{G.saveWarn && <div class="warnbar"><Icon n="hazard-sign" />This browser is not letting the game save. Export your workshop from the title screen before you close the tab.</div>}<OnlineWatch /><TipLayer /></>;
+    {G.modal && <Modal />}{G.saveWarn && <div class="warnbar"><Icon n="hazard-sign" />This browser is not letting the game save. Export your workshop from the title screen before you close the tab.</div>}{G.settings.muted && <p class="muted" role="status">Muted</p>}<OnlineWatch /><TipLayer /></>;
 }
