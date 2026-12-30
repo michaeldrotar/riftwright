@@ -11,3 +11,10 @@ it('draws every frame while things move, and none once they stand still', () => 
 it('draws a change to a still picture', () => {
   const p = new Pace(); run(p, 0, 1, 60, false); p.stir(1000); expect(run(p, 1000, 1, 60, false).drawn).toBeGreaterThan(0); expect(p.still).toBe(true); expect(run(p, 2000, 1, 60, false).drawn).toBe(0);
 });
+it('draws every other frame on displays faster than 100 a second', () => { for (const [hz, n] of [[60, 60], [100, 100], [120, 60], [144, 72]]) expect(run(new Pace(), 0, 1, hz, true).drawn).toBe(n); });
+it('draws every frame a faster display offers when asked to', () => {
+  const p = new Pace(); expect(run(p, 0, 1, 120, true).drawn).toBe(60); p.full = true; const { drawn, passed } = run(p, 1000, 1, 120, true); expect(drawn).toBe(120); expect(passed).toBeCloseTo(1, 1);
+});
+it('draws evenly on browsers that only tell the time in whole milliseconds', () => {
+  const p = new Pace(), drawn: number[] = []; for (let i = 1; i <= 240; i++) if (p.step(Math.round((i * 1000) / 120), true) !== null) drawn.push(i); expect(drawn).toEqual(Array.from({ length: 120 }, (_, i) => i * 2 + 1));
+});
