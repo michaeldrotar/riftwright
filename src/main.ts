@@ -9,6 +9,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './ui/style.css';
 import './ui/battle.css';
+import { openLoop } from 'stubworks/loop';
 import { h, render } from 'preact';
 import { audio } from './audio/audio';
 import { input } from './core/input';
@@ -22,7 +23,7 @@ import { battle, startBattle } from './ui/battle';
 import { countLeaving } from './ui/counts';
 import { menuAction } from './ui/nav';
 import { startOnline } from './ui/online';
-import { G, applySettings, pace, persist, refresh, setSettings } from './ui/state';
+import { G, applySettings, persist, refresh, setSettings } from './ui/state';
 
 const view = document.getElementById('view') as HTMLCanvasElement;
 async function boot() {
@@ -32,21 +33,19 @@ async function boot() {
   for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => audio.unlock(), { capture: true });
   // Turning the mech on its table
   let drag = false; view.addEventListener('pointerdown', (e) => { if (G.screen === 'home' && e.button === 0) { drag = true; view.setPointerCapture(e.pointerId); } }); view.addEventListener('pointermove', (e) => { if (drag) G.hangar.drag(e.movementX, e.movementY); }); for (const e of ['pointerup', 'pointercancel'] as const) view.addEventListener(e, () => { drag = false; }); view.addEventListener('wheel', (e) => { if (G.screen === 'home') G.hangar.wheel(e.deltaY); }, { passive: true }); addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault(); });
-  let last = performance.now(), saveT = 0, timer = 0;
-  const frame = (now: number) => {
-    const s = clamp((now - last) / 1000, 0, 0.3), b = battle; last = now; input.poll(now); if (G.save && !document.hidden) { G.save.playtime += s; saveT += s; if (saveT > 30) { saveT = 0; persist(); } }
-    pace.slow = G.settings.backgroundLimit && !document.hasFocus(); const dt = pace.step(now, !battle?.paused); if (dt !== null) G.gfx.work(!!b);
-    if (dt === null) { /* the last picture still stands */ } else if (b) { b.frame(dt); if (!pace.slow) G.gfx.pace(dt * 1000); if (battle === b) G.gfx.render(b.v.scene, b.v.cam); } else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam); }
-    if (!b) G.thumbs.tick(1);
-  };
-  const loop = (now: number) => {
-    timer = 0; try { frame(now); } finally {
-      // A paused battle only needs a look now and then. Gamepads don't report anything by themselves, so they are asked on every frame.
-      if (pace.still && !input.pad) timer = window.setTimeout(() => loop(performance.now()), 250); else requestAnimationFrame(loop);
+  let ran = performance.now(), drew = ran, saveT = 0, changed = true, still = true;
+  const loop = openLoop((now, draws) => {
+    const s = clamp((now - ran) / 1000, 0, 0.3); ran = now; input.poll(now); if (G.save && !document.hidden) { G.save.playtime += s; saveT += s; if (saveT > 30) { saveT = 0; persist(); } }
+    const b = battle; if (draws && (changed || !b?.paused)) {
+      changed = false; const dt = still ? 1 / 60 : clamp((now - drew) / 1000, 0, 0.1); drew = now; G.gfx.work(!!b);
+      if (b) { b.frame(dt); if (!G.settings.backgroundLimit || document.hasFocus()) G.gfx.pace(dt * 1000); if (battle === b) G.gfx.render(b.v.scene, b.v.cam); } else { G.hangar.update(dt, drag); G.gfx.render(G.hangar.scene, G.hangar.cam); }
+      still = !!battle?.paused && !changed;
     }
-  };
-  pace.onStir = () => { if (!timer) return; clearTimeout(timer); timer = 0; requestAnimationFrame(loop); };
-  const stir = () => pace.stir(performance.now()); addEventListener('resize', stir); document.addEventListener('visibilitychange', stir); view.addEventListener('webglcontextrestored', stir);
-  countLeaving(); requestAnimationFrame(loop); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
+    if (!b) G.thumbs.tick(G.settings.full ? 1 : 2);
+    // A paused battle only needs a look now and then. Gamepads don't report anything by themselves, so they are asked on every frame.
+    return still && !changed && !input.pad ? 250 : 0;
+  }, { full: () => G.settings.full, limit: () => G.settings.backgroundLimit });
+  G.wake = () => { changed = true; loop.wake(); }; addEventListener('resize', G.wake); document.addEventListener('visibilitychange', G.wake); view.addEventListener('webglcontextrestored', G.wake);
+  countLeaving(); loop.wake(); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }
 boot().catch((e) => { report('game_error', { error: 'Could not start' }); console.error(e); document.getElementById('ui')!.innerHTML = '<div style="padding:4rem;font:18px sans-serif"><h1>Riftwright could not start</h1><p>It needs a browser with WebGL 2 and hardware acceleration turned on.</p></div>'; });

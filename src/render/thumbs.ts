@@ -6,6 +6,8 @@ import { CREATURES } from './creatures';
 import { creatureMaterial, creatureGeo, Batch } from './units';
 import { LEGS } from './partmodels';
 
+/** How long a frame can work on pictures before it leaves the rest to the next, in ms. */
+const QUICK = 7;
 const SIZE = 192; const PAINT = { a: '#d99a1e', b: '#4a4d52', c: '#ffb347' };
 /** What each brightness the renderer gives becomes in the picture. */
 const BRIGHT = Uint8ClampedArray.from({ length: 256 }, (_, v) => Math.pow(Math.min(1, (v / 255) * 1.12), 1 / 2.2) * 255);
@@ -17,7 +19,8 @@ export class Thumbs {
   constructor(private gfx: Gfx) { this.cv.width = this.cv.height = SIZE * 2; const s = this.scene; s.environment = gfx.env('#c8b8a0', '#3a342e', '#fff0d0'); s.environmentIntensity = 0.45; const k = new THREE.DirectionalLight('#ffe6c0', 1.7); k.position.set(4, 6, 5); const r = new THREE.DirectionalLight('#8fc0ff', 1.3); r.position.set(-5, 3, -4); s.add(k, r, new THREE.AmbientLight('#8a8078', 0.35)); }
   /** Key is "arm:rivetgun", "chassis:rivet" or "alien:skitter". Returns '' until ready. */
   get(key: string) { const c = this.cache.get(key); if (c) return c; if (!this.queue.includes(key)) this.queue.push(key); return ''; }
-  tick(n = 2) { while (n-- > 0 && this.queue.length) { const k = this.queue.shift()!; if (this.cache.has(k)) continue; this.cache.set(k, ''); if (this.draw(k)) this.cv.toBlob((b) => { if (!b) return; this.cache.set(k, URL.createObjectURL(b)); this.onReady(); }, 'image/webp', 0.9); } }
+  /** Makes the next picture, and up to `n` while they are quick. */
+  tick(n: number) { const start = performance.now(); while (n-- > 0 && this.queue.length && performance.now() - start < QUICK) { const k = this.queue.shift()!; if (this.cache.has(k)) continue; this.cache.set(k, ''); if (this.draw(k)) this.cv.toBlob((b) => { if (!b) return; this.cache.set(k, URL.createObjectURL(b)); this.onReady(); }, 'image/webp', 0.9); } }
   /** The same portrait at once. */
   now(key: string) { return this.draw(key) ? this.url() : ''; }
   private url() { return this.cv.toDataURL('image/webp', 0.9); }
