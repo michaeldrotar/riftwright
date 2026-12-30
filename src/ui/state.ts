@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { audio, type Mood } from '../audio/audio';
 import { loadSettings, storeSave, storeSettings, type Settings } from '../core/save';
+import { Pace } from '../core/pace';
 import type { Save, Settlement } from '../game/model';
 import type { Gfx } from '../render/gfx';
 import type { HangarView } from '../render/hangar';
@@ -15,7 +16,8 @@ export const G = {
   /** What the last run brought home. */ settled: null as Settlement | null, modal: null as null | (() => ComponentChildren), slot: null as string | null, preview: null as null | { chassis?: string; slot?: string; def?: string }, startBattle: (() => { }) as (map: string, threat: number) => void, saveWarn: false,
 };
 const subs = new Set<() => void>();
-export const refresh = () => { for (const f of subs) f(); };
+export const pace = new Pace();
+export const refresh = () => { pace.stir(performance.now()); for (const f of subs) f(); };
 export const useG = () => { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []); return G; };
 export const persist = () => { if (G.save && !storeSave(G.save)) G.saveWarn = true; };
 /** Runs a change on the save, stores it and redraws. */

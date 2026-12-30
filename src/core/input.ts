@@ -25,6 +25,7 @@ class Input {
   /** Called for every press; the menus and the battle screen take turns owning it. */
   onAction: (a: Action) => void = () => { };
   onDevice: () => void = () => { };
+  /** A gamepad is connected. It only answers when polled. */ pad = false;
   private down = new Set<string>(); private held = new Set<number>(); private stick = { x: 0, z: 0 }; private rep = { a: '' as Action | '', t: 0 };
   /** Set by the battle screen: the touch stick, and the way from the mech to a held mouse button. */
   touch = { x: 0, z: 0 }; mouse: { x: number; z: number } | null = null;
@@ -43,7 +44,7 @@ class Input {
   setLayer(l: Layer) { this.layer = l; this.clear(); }
   /** Once a frame. Browsers only report gamepads when asked. */
   poll(now: number) {
-    const pads = navigator.getGamepads?.() ?? []; let p: Gamepad | null = null; for (const g of pads) if (g?.connected && (!p || g.timestamp > p.timestamp)) p = g; if (!p) { this.stick.x = this.stick.z = 0; return; }
+    const pads = navigator.getGamepads?.() ?? []; let p: Gamepad | null = null; for (const g of pads) if (g?.connected && (!p || g.timestamp > p.timestamp)) p = g; this.pad = !!p; if (!p) { this.stick.x = this.stick.z = 0; return; }
     let x = p.axes[0] ?? 0, z = p.axes[1] ?? 0; const m = Math.hypot(x, z), dead = 0.2; if (m < dead) x = z = 0; else { const k = Math.min(1, (m - dead) / (0.92 - dead)) / m; x *= k; z *= k; } if (m >= 0.35) this.use('pad'); this.stick.x = x; this.stick.z = z;
     p.buttons.forEach((b, i) => { const on = b.pressed || b.value > 0.5; if (on && !this.held.has(i)) { this.held.add(i); this.use('pad'); const a = PAD[this.layer][i]; if (a) { this.onAction(a); if (this.layer === 'menu' && i >= 12) this.rep = { a, t: now + 380 }; } } else if (!on && this.held.delete(i) && PAD.menu[i] === this.rep.a) this.rep.a = ''; });
     if (this.layer !== 'menu') return; const dir: Action | '' = m > 0.55 ? (Math.abs(x) > Math.abs(z) ? (x > 0 ? 'right' : 'left') : z > 0 ? 'down' : 'up') : ''; const pressed = [12, 13, 14, 15].some((i) => this.held.has(i));
