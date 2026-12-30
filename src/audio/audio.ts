@@ -24,18 +24,20 @@ export type Mood = 'none' | 'title' | 'hangar' | 'map' | 'battle' | 'boss';
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 class Audio {
-  ctx: AudioContext | null = null; private sfxBus!: GainNode; private musBus!: GainNode; private master!: GainNode; private noiseBuf!: AudioBuffer; private last: Record<string, number> = {}; private voices = 0; private echo!: GainNode; private gate!: GainNode; muted = false;
+  ctx: AudioContext | null = null; private sfxBus!: GainNode; private musBus!: GainNode; private master!: GainNode; private noiseBuf!: AudioBuffer; private last: Record<string, number> = {}; private voices = 0; private echo!: GainNode; private gate!: GainNode; private rest = false; muted = false;
+  /** Go on playing while the game isn't the focused window and tab. */ background = false;
   vol = { master: 0.8, sfx: 0.8, music: 0.5 }; mood: Mood = 'none'; intensity = 0; private step = 0; private next = 0; private chord = 0; private cur: Mood = 'none'; private root = 0;
-  /** Browsers only allow sound after a gesture. From then on it plays only while the game is the focused window and tab. */
+  /** Browsers only allow sound after a gesture. From then on it plays while the game is the focused window and tab, and elsewhere only if the player asked for that. */
   unlock() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; } const c = (this.ctx = new AudioContext()); this.master = c.createGain(); const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.16; this.gate = c.createGain(); this.gate.gain.value = this.muted ? 0 : 1; this.master.connect(lim).connect(this.gate).connect(c.destination); this.sfxBus = c.createGain(); this.musBus = c.createGain(); this.sfxBus.connect(this.master); this.musBus.connect(this.master);
     this.echo = c.createGain(); this.echo.gain.value = 0.3; const d = c.createDelay(1); d.delayTime.value = 0.34; const fb = c.createGain(); fb.gain.value = 0.36; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700; this.echo.connect(d); d.connect(lp).connect(fb).connect(d); lp.connect(this.musBus);
     const n = c.sampleRate * 2; this.noiseBuf = c.createBuffer(1, n, c.sampleRate); const a = this.noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; this.apply(); setInterval(() => this.tick(), 60);
-    const heard = (on: boolean) => void (on ? c.resume() : c.suspend()); addEventListener('blur', () => heard(false)); addEventListener('focus', () => heard(true)); document.addEventListener('visibilitychange', () => heard(!document.hidden && document.hasFocus()));
+    const here = (on: boolean) => { const { master, sfx, music } = this.vol; if (on || (this.background && !this.muted && master * (sfx + music) > 0)) { void c.resume(); if (this.rest) this.hush(c.currentTime, true); this.rest = false; } else { void c.suspend(); this.rest = true; } };
+    addEventListener('blur', () => here(false)); addEventListener('focus', () => here(true)); document.addEventListener('visibilitychange', () => { here(!document.hidden && document.hasFocus()); this.tick(); });
   }
   apply() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.musBus.gain.setTargetAtTime(this.vol.music * 0.62, t, 0.05); this.hush(t); }
-  /** Muting closes the way out, so echoes stop too, over just long enough not to click. The music keeps its place behind it. */
-  private hush(t: number) { const g = this.gate.gain, on = this.muted ? 0 : 1; g.cancelScheduledValues(t); g.setTargetAtTime(on, t, on ? 0.03 : 0.003); g.setValueAtTime(on, t + (on ? 0.15 : 0.015)); }
+  /** Muting closes the way out, so echoes stop too, over just long enough not to click. The music keeps its place behind it. Coming back from a rest fades in the same way. */
+  private hush(t: number, back = false) { const g = this.gate.gain, on = this.muted ? 0 : 1; g.cancelScheduledValues(t); if (back) g.setValueAtTime(0, t); g.setTargetAtTime(on, t, on ? 0.03 : 0.003); g.setValueAtTime(on, t + (on ? 0.15 : 0.015)); }
   play(id: string, v = 1, pan = 0) {
     const c = this.ctx, r = S[id]; if (!c || !r || c.state !== 'running' || this.vol.sfx <= 0 || v < 0.02) return; const t = c.currentTime; if (t - (this.last[id] ?? -9) < (GAP[id] ?? 0.03) || this.voices > 46) return; this.last[id] = t; const out = c.createGain(); out.gain.value = v; let end: AudioNode = out; if (pan) { const p = c.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); out.connect(p); end = p; } end.connect(this.sfxBus); const j = 0.94 + Math.random() * 0.12; for (const q of r) this.voice(q, out, t, j);
   }
@@ -47,10 +49,10 @@ class Audio {
   }
   private note(n: number, t: number, d: number, v: number, w: OscillatorType, cut: number, wet = 0.5, a = 0.01, det = 0) { const c = this.ctx!; const g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, cut * 0.45), t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0.0001, t + d * 0.6, d * 0.22); f.connect(g); g.connect(this.musBus); if (wet) { const e = c.createGain(); e.gain.value = wet; g.connect(e).connect(this.echo); } for (const k of det ? [-det, det] : [0]) { const o = c.createOscillator(); o.type = w; o.frequency.value = midi(n); o.detune.value = k; o.connect(f); o.start(t); o.stop(t + d * 1.7 + 0.1); } }
   private drum(k: 'k' | 's' | 'h' | 'c' | 't', t: number, v: number) { const q: R = { k: [T(135, 38, 0.24, 0.95), N(1800, 200, 0.02, 0.3)], s: [N(2400, 700, 0.16, 0.42, 'bandpass', { q: 0.7 }), T(200, 120, 0.1, 0.3, 'triangle')], h: [N(8500, 8000, 0.035, 0.16, 'highpass')], c: [T(730, 720, 0.24, 0.12, 'triangle', { fm: 900, fr: 830 }), N(4200, 2600, 0.04, 0.16)], t: [T(180, 78, 0.24, 0.5)] }[k] as R; const g = this.ctx!.createGain(); g.gain.value = v; g.connect(this.musBus); for (const x of q) this.voice(x, g, t, 1); }
-  /** Look-ahead scheduler, one sixteenth at a time. */
+  /** Look-ahead scheduler, one sixteenth at a time. Browsers call it only once a second in a hidden tab, so there it looks further ahead. */
   private tick() {
     const c = this.ctx!; if (c.state !== 'running' || this.vol.music <= 0) return; if (this.mood !== this.cur) { this.cur = this.mood; this.step = 0; this.chord = 0; this.next = c.currentTime + 0.12; this.root = this.cur === 'boss' ? 36 : this.cur === 'battle' ? 38 : 40; } if (this.cur === 'none') return; if (this.next < c.currentTime - 0.3) this.next = c.currentTime + 0.05; const bpm = { none: 60, title: 74, hangar: 80, map: 76, battle: 112, boss: 128 }[this.cur];
-    while (this.next < c.currentTime + 0.22) { this.sixteenth(this.next, this.step++); this.next += 15 / bpm; }
+    const end = c.currentTime + (document.hidden ? 1.5 : 0.22); while (this.next < end) { this.sixteenth(this.next, this.step++); this.next += 15 / bpm; }
   }
   private sixteenth(t: number, i: number) {
     const s = i % 16, bar = Math.floor(i / 16), R0 = this.root, m = this.cur, r = Math.random; const prog = m === 'boss' ? [0, 1, 0, -2] : m === 'battle' ? [0, 0, -4, -2] : [0, -4, 3, -2]; const ch = prog[(bar >> (m === 'battle' || m === 'boss' ? 0 : 1)) % 4]; const minor = [0, 3, 7, 10, 12, 15, 19];
