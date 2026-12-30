@@ -36,7 +36,7 @@ class Bloom extends UnrealBloomPass {
 }
 /** One renderer for the whole game; views hand it a scene and a camera. */
 export class Gfx {
-  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false;
+  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false; private stale = false;
   /** Only drawing straight to the canvas, past `render`, needs `depth` there. */
   constructor(public canvas: HTMLCanvasElement, depth = false) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, depth, powerPreference: 'high-performance', stencil: false }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05; this.r.info.autoReset = false; this.pm = new THREE.PMREMGenerator(this.r); this.make(); this.resize();
@@ -47,13 +47,15 @@ export class Gfx {
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(new THREE.Vector2(256, 256), 0.3, 0.5, 1.05); this.grade = this.quad.material = finish(!low);
   }
   setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.r.shadowMap.enabled = q !== 'low'; this.make(); this.resize(); }
-  resize() { this.w = innerWidth; this.h = innerHeight; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); }
+  resize() { this.w = innerWidth; this.h = innerHeight; this.stale = true; }
+  /** Sizing the canvas clears it, so it waits for the picture that fills it again. */
+  private fit() { this.stale = false; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); }
   /** Menus draw one mech, so even low quality can afford a sharp picture there. */
   work(busy: boolean) { if (busy !== this.busy) { this.busy = busy; this.resize(); } }
   /** Lowers internal resolution when frames run long, so combat stays responsive. */
   pace(ms: number) { if (!this.auto || document.hidden) return; this.slow = this.slow * 0.97 + (ms > 21 ? 1 : 0) * 0.03; if (this.slow > 0.6 && this.scale > 0.6) { this.scale = Math.max(0.6, this.scale - 0.15); this.slow = 0; this.resize(); } }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const a = this.w / this.h; if (Math.abs(cam.aspect - a) > 1e-3) { cam.aspect = a; cam.updateProjectionMatrix(); } const r = this.r, u = this.grade.uniforms; r.info.reset();
+    if (this.stale) this.fit(); const a = this.w / this.h; if (Math.abs(cam.aspect - a) > 1e-3) { cam.aspect = a; cam.updateProjectionMatrix(); } const r = this.r, u = this.grade.uniforms; r.info.reset();
     r.setRenderTarget(this.target); r.render(scene, cam); u.tScene.value = this.target.texture; if (this.bloom) u.tBloom.value = this.bloom.of(r, this.target.texture); u.toneMappingExposure.value = r.toneMappingExposure; r.setRenderTarget(null); this.quad.render(r);
   }
   env(sky: string, ground: string, sun: string) { return skyEnv(this.pm, sky, ground, sun); }

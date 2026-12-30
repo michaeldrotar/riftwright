@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest';
+import { Pace } from '../src/core/pace';
+
+/** Runs a display at `hz` for some seconds and counts what was drawn and how much time passed in the picture. */
+const run = (p: Pace, from: number, secs: number, hz: number, moving: boolean) => { let drawn = 0, passed = 0; for (let i = 1; i <= secs * hz; i++) { const dt = p.step(from + (i * 1000) / hz, moving); if (dt !== null) { drawn++; passed += dt; } } return { drawn, passed }; };
+
+it('draws every frame while things move, and none once they stand still', () => {
+  const p = new Pace(); expect(run(p, 0, 2, 60, true).drawn).toBe(120); expect(run(p, 2000, 5, 60, false).drawn).toBe(0); expect(p.still).toBe(true);
+  const back = run(p, 7000, 1, 60, true); expect(back.drawn).toBe(60); expect(back.passed).toBeCloseTo(1, 1); expect(p.still).toBe(false);
+});
+it('draws a change to a still picture', () => {
+  const p = new Pace(); run(p, 0, 1, 60, false); p.stir(1000); expect(run(p, 1000, 1, 60, false).drawn).toBeGreaterThan(0); expect(p.still).toBe(true); expect(run(p, 2000, 1, 60, false).drawn).toBe(0);
+});
