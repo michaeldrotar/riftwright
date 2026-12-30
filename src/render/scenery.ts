@@ -17,6 +17,14 @@ const OUT = 90, HULL = 2.2;
 /** Texels per tile. */
 const PX = 8;
 const dataTex = (d: Uint8Array, n: number) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+/** Every corner value that NOISE works out for itself, kept as a texture that repeats: reading eight at once is far cheaper on ground that fills the screen. */
+const NX = 256, NY = 128; let corners: THREE.Data3DTexture | null = null;
+const noiseTex = () => {
+  if (corners) return corners; const d = new Uint8Array(NX * NY * NX), low = Array.from({ length: NX }, (_, i) => { const v = (i < NX / 2 ? i : i - NX) * 0.1031; return v - Math.floor(v); }), up = Array.from({ length: NY }, (_, i) => (i * 0.1031) % 1); let n = 0;
+  for (const z of low) for (const y of up) for (const x of low) { const k = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32), v = (x + y + 2 * k) * (z + k); d[n++] = (v - Math.floor(v)) * 255 + 0.5; }
+  const t = (corners = new THREE.Data3DTexture(d, NX, NY, NX)); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+};
+const LOOKUP = `uniform highp sampler3D tN; float vn(vec3 p){vec3 i=floor(p),f=p-i;return texture(tN,(i+f*f*(3.-2.*f)+.5)/vec3(${NX}.,${NY}.,${NX}.)).r;}`;
 /** Signed distance to each kind of difficult ground, one kind per channel: 128 is the tile edge, 255 is two metres inside. */
 function terrainTex(m: GameMap) {
   const N = m.n * PX, d = new Uint8Array(N * N * 4); if (!m.terrain.some(Boolean)) return dataTex(new Uint8Array(4), 1);
@@ -89,10 +97,10 @@ const FLAT = new Set<BiomeId>(['mesa', 'tundra', 'foundry', 'glass', 'hollow']);
 function groundMaterial(m: GameMap, detail: boolean, tT: THREE.Texture, tW: THREE.Texture) {
   const id = m.biome, pal = BIOMES[id].pal, mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: FLAT.has(id) }); const c = (h: string) => ({ value: new THREE.Color(h) }); const kinds = [1, 2, 3, 4].filter((t) => m.terrain.includes(t));
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { cA: c(pal.ground), cB: c(pal.ground2), cC: c(pal.accent), cR: c(pal.rock), uTime, tT: { value: tT }, tW: { value: tW }, uHalf: { value: m.half } });
+    Object.assign(s.uniforms, { cA: c(pal.ground), cB: c(pal.ground2), cC: c(pal.accent), cR: c(pal.rock), uTime, tN: { value: noiseTex() }, tT: { value: tT }, tW: { value: tW }, uHalf: { value: m.half } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vNy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position; vNy=normal.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; varying float vNy; uniform vec3 cA,cB,cC,cR; uniform float uTime,uHalf; uniform sampler2D tT,tW;${NOISE}
+      varying vec3 vW; varying float vNy; uniform vec3 cA,cB,cC,cR; uniform float uTime,uHalf; uniform sampler2D tT,tW;${LOOKUP}
       float fb(vec3 p){return vn(p)*.55+vn(p*2.1+3.)*.28+vn(p*4.3+7.)*.17;}
       vec2 hh(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
       float crack(vec2 x){vec2 n=floor(x),f=fract(x);float a=8.,b=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j);vec2 o=hh(n+g);float d=length(g+o-f);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;}
