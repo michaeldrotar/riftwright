@@ -4,10 +4,11 @@ import { BIOMES, type BiomeId } from '../data/maps';
 import { TILE, type GameMap, type Solid } from '../sim/map';
 import { NOISE } from './geo';
 import { prop, variants } from './props';
-import { Batch, animDepth, creatureMaterial, uTime } from './units';
+import type { Sight } from './sight';
+import { Batch, StillBatch, animDepth, creatureMaterial, uTime } from './units';
 
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler();
-const place = (b: Batch, x: number, y: number, z: number, ry: number, sx = 1, sy = sx, sz = sx, tilt = 0) => { P.set(x, y, z); E.set(tilt, ry, tilt * 0.6); Q.setFromEuler(E); S.set(sx, sy, sz); M.compose(P, Q, S); b.add(M, 0, 0, 0, 0, 0, 0, 0, 0, (((x * 7.1 + z * 3.3) % 6.28) + 6.28) % 6.28); };
+const place = (b: StillBatch, x: number, y: number, z: number, ry: number, sx = 1, sy = sx, sz = sx, tilt = 0) => { P.set(x, y, z); E.set(tilt, ry, tilt * 0.6); Q.setFromEuler(E); S.set(sx, sy, sz); M.compose(P, Q, S); return b.put(M, (((x * 7.1 + z * 3.3) % 6.28) + 6.28) % 6.28); };
 const hash2 = (x: number, z: number) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 const noise2 = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash2(i, j) * (1 - u) + hash2(i + 1, j) * u) * (1 - v) + (hash2(i, j + 1) * (1 - u) + hash2(i + 1, j + 1) * u) * v; };
 /** How far the land goes on past the edge, and the width of the station's deck beyond it. */
@@ -168,20 +169,20 @@ function space() {
 
 /** Ground, buildings, obstacles and dressing for one map. Collision lives in map.solids; nothing here changes it. */
 export class Scenery {
-  group = new THREE.Group(); private mat = creatureMaterial(0.16); private depth = animDepth(); private batches = new Map<string, Batch>(); private ground: THREE.Mesh; private tex: THREE.Texture[]; private sky: ReturnType<typeof space> | null = null;
+  group = new THREE.Group(); private mat = creatureMaterial(0.16); private depth = animDepth(); private batches = new Map<string, StillBatch>(); private blades: Batch | null = null; private ground: THREE.Mesh; private tex: THREE.Texture[]; private sky: ReturnType<typeof space> | null = null;
   /** Where each standing building sits in its batch. */
-  private slot = new Map<Solid, { b: Batch; i: number }>(); private wrecks = new Map<string, { b: Batch; at: Solid[] }>(); private mills: { s: Solid; i: number }[] = []; private t = 0;
+  private slot = new Map<Solid, { b: StillBatch; i: number }>(); private wrecks = new Map<string, StillBatch>(); private mills: Solid[] = []; private t = 0;
   constructor(public map: GameMap, detail: boolean) {
     const { half, biome: id } = map, r = new RNG(map.seed + 99); this.tex = [terrainTex(map), wearTex(map)]; this.ground = new THREE.Mesh(groundGeo(id, half), groundMaterial(map, detail, this.tex[0], this.tex[1])); this.ground.receiveShadow = true; this.group.add(this.ground);
     const todo = new Map<string, { id: string; v: number; at: (number | Solid)[][] }>(); const put = (pid: string, v: number, x: number, y: number, z: number, ry: number, s = 1, sy = s, tilt = 0, solid?: Solid) => { v %= variants(id, pid); const key = pid + v; let e = todo.get(key); if (!e) todo.set(key, (e = { id: pid, v, at: [] })); e.at.push(solid ? [x, y, z, ry, s, sy, tilt, solid] : [x, y, z, ry, s, sy, tilt]); };
-    for (const s of map.solids) { const ry = s.kind === 'struct' ? -s.rot * Math.PI / 2 : s.kind === 'fence' ? s.rot * Math.PI / 2 : s.rot; put(s.id, s.v, s.x, 0, s.z, ry, 1, 1, 0, s.kind === 'struct' ? s : undefined); if (s.id === 'W' && id === 'farm') this.mills.push({ s, i: this.mills.length }); }
+    for (const s of map.solids) { const ry = s.kind === 'struct' ? -s.rot * Math.PI / 2 : s.kind === 'fence' ? s.rot * Math.PI / 2 : s.rot; put(s.id, s.v, s.x, 0, s.z, ry, 1, 1, 0, s.kind === 'struct' ? s : undefined); if (s.id === 'W' && id === 'farm') this.mills.push(s); }
     for (const d of map.decor) { /* one crop per field */ const i = clamp(Math.floor((d.x + half) / TILE), 0, map.n - 1), j = clamp(Math.floor((d.z + half) / TILE), 0, map.n - 1); if (map.terrain[j * map.n + i] > 1) continue; put(d.id, d.id === 'crop' ? Math.floor(i / 14) + Math.floor(j / 14) * 2 : d.v, d.x, 0, d.z, d.rot, d.s); }
     this.outskirts(put, r);
-    for (const [key, e] of todo) { const b = this.batch(key, e.id, e.v, e.at.length); e.at.forEach((a, i) => { place(b, a[0] as number, a[1] as number, a[2] as number, a[3] as number, a[4] as number, a[5] as number, a[4] as number, a[6] as number); if (a[7]) this.slot.set(a[7] as Solid, { b, i }); }); b.flush(); b.mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage); }
-    if (this.mills.length) { this.batch('blades', 'W-blades', 0, this.mills.length); this.spin(); }
+    for (const [key, e] of todo) { const b = this.batch(key, e.id, e.v, e.at.length); for (const a of e.at) { const i = place(b, a[0] as number, a[1] as number, a[2] as number, a[3] as number, a[4] as number, a[5] as number, a[4] as number, a[6] as number); if (a[7]) this.slot.set(a[7] as Solid, { b, i }); } }
+    if (this.mills.length) this.group.add((this.blades = new Batch(prop(id, 'W-blades', 0), this.mills.length, this.mat, this.depth)).mesh);
     if (id === 'station') { this.sky = space(); this.group.add(this.sky); }
   }
-  private batch(key: string, pid: string, v: number, cap: number) { const b = new Batch(prop(this.map.biome, pid, v), cap, this.mat, this.depth); if (pid === 'clutter' || pid === 'crop') b.mesh.castShadow = false; this.batches.set(key, b); this.group.add(b.mesh); return b; }
+  private batch(key: string, pid: string, v: number, cap: number) { const b = new StillBatch(prop(this.map.biome, pid, v), cap, this.mat, this.depth); if (pid === 'clutter' || pid === 'crop') b.mesh.castShadow = false; this.batches.set(key, b); this.group.add(b.mesh); return b; }
   /** Dressing on the land outside, from the same models so it adds no draw calls. The near side gets only low pieces. */
   private outskirts(put: (id: string, v: number, x: number, y: number, z: number, ry: number, s?: number, sy?: number, tilt?: number) => void, r: RNG) {
     const { half, biome: id } = this.map;
@@ -194,16 +195,20 @@ export class Scenery {
     if (id !== 'farm') for (let u = -half + 1; u < half; u += r.range(1.9, 3.4)) { const s = r.range(0.42, 0.72), z = half + 1.5 + r.range(0, 0.7); put('rock', r.int(0, 2), u, height(id, u, z, half) - 0.3, z, r.range(0, TAU), s, s * 0.9); }
     if (id === 'farm') for (let f = 0; f < 4; f++) for (let u = -half + 2; u < half; u += 4) if (hash2(u, f) > 0.12) { const d = half + 1.7, x = f === 0 ? u : f === 1 ? d : f === 2 ? u : -d, z = f === 0 ? d : f === 1 ? u : f === 2 ? -d : u; put('fence', 0, x, height(id, x, z, half) - 0.12, z, (f % 2) * Math.PI / 2); }
   }
-  private spin() { const b = this.batches.get('blades')!; for (const { s } of this.mills) { const a = -s.rot * Math.PI / 2; P.set(s.x + Math.sin(a) * 0.62, 5.25, s.z + Math.cos(a) * 0.62); E.set(0, a, this.t * 0.55, 'YXZ'); Q.setFromEuler(E); S.setScalar(1); M.compose(P, Q, S); b.add(M); } E.order = 'XYZ'; b.flush(); }
+  private spin(b: Batch, sight: Sight) { for (const s of this.mills) { const a = -s.rot * Math.PI / 2; P.set(s.x + Math.sin(a) * 0.62, 5.25, s.z + Math.cos(a) * 0.62); if (!sight.sees(P.x, P.y, P.z, b.reach)) continue; E.set(0, a, this.t * 0.55, 'YXZ'); Q.setFromEuler(E); S.setScalar(1); M.compose(P, Q, S); b.add(M); } E.order = 'XYZ'; b.flush(); }
+  /** The lowest ground there is. */
+  get floor() { return this.map.biome === 'station' ? -17 : -4; }
   /** Per frame. focus = camera focus on the ground. */
   update(dt: number, focusX: number, focusZ: number): void {
-    this.t += dt; if (this.mills.length) this.spin();
+    this.t += dt;
     if (this.sky) { this.sky.position.x = focusX; this.sky.position.z = focusZ; (this.sky.material.uniforms.uOff.value as THREE.Vector2).set(focusX * 0.12, focusZ * 0.12); }
   }
+  /** Per frame, once the camera is in place. */
+  show(sight: Sight) { if (this.blades) this.spin(this.blades, sight); for (const b of this.batches.values()) b.show(sight); }
   /** A building was destroyed: swap it for a burnt, flattened ruin with the same footprint. */
   ruin(s: Solid): void {
-    const at = this.slot.get(s); if (!at) return; this.slot.delete(s); at.b.mesh.setMatrixAt(at.i, M.makeScale(0, 0, 0)); at.b.mesh.instanceMatrix.needsUpdate = true; if (this.mills.some((m) => m.s === s)) { this.mills = this.mills.filter((m) => m.s !== s); this.spin(); }
-    let w = this.wrecks.get(s.id); if (!w) this.wrecks.set(s.id, (w = { b: this.batch('ruin' + s.id, s.id + '-ruin', 0, this.map.solids.filter((o) => o.id === s.id).length), at: [] })); w.at.push(s); for (const o of w.at) place(w.b, o.x, 0, o.z, -o.rot * Math.PI / 2); w.b.flush();
+    const at = this.slot.get(s); if (!at) return; this.slot.delete(s); at.b.drop(at.i); this.mills = this.mills.filter((m) => m !== s);
+    let w = this.wrecks.get(s.id); if (!w) this.wrecks.set(s.id, (w = this.batch('ruin' + s.id, s.id + '-ruin', 0, this.map.solids.filter((o) => o.id === s.id).length))); place(w, s.x, 0, s.z, -s.rot * Math.PI / 2);
   }
-  dispose(): void { for (const b of this.batches.values()) b.dispose(); for (const t of this.tex) t.dispose(); this.ground.geometry.dispose(); (this.ground.material as THREE.Material).dispose(); if (this.sky) { this.sky.geometry.dispose(); this.sky.material.dispose(); } this.mat.dispose(); this.depth.dispose(); }
+  dispose(): void { for (const b of this.batches.values()) b.dispose(); this.blades?.dispose(); for (const t of this.tex) t.dispose(); this.ground.geometry.dispose(); (this.ground.material as THREE.Material).dispose(); if (this.sky) { this.sky.geometry.dispose(); this.sky.material.dispose(); } this.mat.dispose(); this.depth.dispose(); }
 }

@@ -3,6 +3,7 @@ import { newSave, STARTERS } from '../game/workshop';
 import { BattleView } from '../render/battle';
 import { Gfx } from '../render/gfx';
 import { lookOf, type MechLook } from '../render/mech';
+import { Sight } from '../render/sight';
 import { Thumbs } from '../render/thumbs';
 import { Bot } from '../sim/bot';
 import type { Spot } from '../sim/map';
@@ -29,10 +30,12 @@ const PILOT: Record<string, string> = { farm: 'nail-house', mesa: 'pit-fighter',
 const MINUTES = 2.6, W = 960, H = 540;
 const start = (map: string, seed: number) => new World(sampleMech(SAMPLES.find((s) => s.id === PILOT[map])!), newSave(0, STARTERS[0], ''), { map, threat: 1, seed });
 const view = (w: World) => { gfx.w = W; gfx.h = H; const v = new BattleView(w, gfx); v.intro = 0; return v; };
+/** Sees everything, for a picture from somewhere the player never looks from. */
+const ALL = Object.assign(new Sight(), { sees: () => true });
 /** A front as dealt from one seed: from above and from the south. */
 export const survey = (id: string, seed: number) => once(`map:${id}:${seed}`, (): Survey => {
   const w = start(id, seed), { half } = w.map, v = view(w), s = v.scene; for (const o of s.children) o.visible = o === v.scenery.group || o instanceof THREE.Light;
-  s.fog = null; const { sun } = v, R = half + 14; sun.target.position.set(0, 0, 0); sun.position.set(40, 90, 28); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 260 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = 0.12;
+  v.scenery.show(ALL); s.fog = null; const { sun } = v, R = half + 14; sun.target.position.set(0, 0, 0); sun.position.set(40, 90, 28); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 260 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = 0.12;
   const top = new THREE.OrthographicCamera(-half, half, half, -half, 1, 300); top.up.set(0, 0, -1); top.position.set(0, 150, 0); top.lookAt(0, 0, 0); const plan = snap(s, top, 900, 900);
   const far = new THREE.PerspectiveCamera(30, W / H, 1, 900), d = half * 3.1; far.position.set(0, Math.sin(0.72) * d, Math.cos(0.72) * d); far.lookAt(0, 0, half * 0.12); s.fog = new THREE.Fog(s.background as THREE.Color, d + half * 0.6, d + half * 2.4); const wide = snap(s, far, W, H);
   v.dispose(); return { plan, wide, half, base: w.map.base, portals: w.map.portals, sites: w.map.sites };

@@ -13,6 +13,7 @@ import type { Gfx } from './gfx';
 import { MechView, lookOf } from './mech';
 import { prop } from './props';
 import { Scenery } from './scenery';
+import { Sight } from './sight';
 import { Batch, UnitView, creatureMaterial, uTime } from './units';
 
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler(), ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v2 = new THREE.Vector2(), tmp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -28,7 +29,7 @@ const DARK = new Set(['foundry', 'station', 'hollow']);
 /** Turns a running World into pixels. Holds no game rules. */
 export class BattleView {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(36, 1.7, 0.5, 520); mech: MechView; scenery: Scenery; focus = new THREE.Vector3(); private framed = ''; shake = 0; shakeAmt = 1; intro = 1; onFx: (f: Fx) => void = () => { };
-  private units = new UnitView(); private parts = new Particles(); private dec = new Decals(); private strips = new Strips(); private beams: Beam[] = []; private decs: Dec[] = []; private scorch: Dec[] = []; private chunks: Chunk[] = []; private later: { t: number; fn: () => void }[] = [];
+  private sight = new Sight(); private units = new UnitView(); private parts = new Particles(); private dec = new Decals(); private strips = new Strips(); private beams: Beam[] = []; private decs: Dec[] = []; private scorch: Dec[] = []; private chunks: Chunk[] = []; private later: { t: number; fn: () => void }[] = [];
   sun: THREE.DirectionalLight; private lights: { l: THREE.PointLight; t: number; d: number; i: number }[] = []; private mat = creatureMaterial(0.35); private small = new Map<string, Batch>(); private chunkB: Batch; private blade: Batch; private gem: Batch; private fog: THREE.Fog; private env: THREE.Texture; private sunSpan = 0; private hurtFx = 0; private firing = 0; private amb = 0; private size: number; private pal; private dusk = false;
   constructor(public w: World, public gfx: Gfx) {
     const pal = (this.pal = BIOMES[w.def.biome].pal), s = this.scene, id = w.def.biome, hi = gfx.quality === 'high'; s.background = new THREE.Color(pal.fog).multiplyScalar(0.7); s.fog = this.fog = new THREE.Fog(new THREE.Color(pal.fog).multiplyScalar(0.85)); this.env = gfx.env(pal.sky, pal.ground, pal.sun); s.environment = this.env; s.environmentIntensity = DARK.has(id) ? 0.75 : 0.42;
@@ -177,13 +178,14 @@ export class BattleView {
     const w = this.w, me = w.me, dec = this.dec, st = this.strips; uTime.value += dt; const T = uTime.value;
     for (const f of w.fx) { this.show(f); this.onFx(f); } w.fx.length = 0; if (this.later.length) { for (const l of this.later) { l.t -= dt; if (l.t <= 0) l.fn(); } this.later = this.later.filter((l) => l.t > 0); }
     this.parts.hold(dt); const { x, z } = this.pilot(dt, al, T); if (w.over === 'won' && w.endT > 2.6) { const k = (w.endT - 2.6) * 5; this.mech.root.position.y += k * k * 0.7; st.line(x, 0, z, x, 30, z, 1.4, 2.2, C('#ffe9b0'), 0.3); }
-    this.places(T); this.units.update(w.units, al, dt, this.focus.x, this.focus.z, 36 * this.span); this.scenery.update(dt, this.focus.x, this.focus.z); this.adorn(al, T);
+    this.places(T); this.scenery.update(dt, this.focus.x, this.focus.z); this.adorn(al, T);
     for (const o of this.scorch) { o.t += dt; dec.add(o.s, o.x, o.z, o.sx, o.sx, o.rot, 1, o.c, o.a * (1 - clamp((o.t - o.dur + 4) / 4))); } this.scorch = this.scorch.filter((o) => o.t < o.dur); this.zones(x, z, T); for (const d of w.drops) this.drop(d, al, T); for (const q of w.shots) this.shot(q, al); this.parts.held = false;
     for (const b of this.beams) { b.t += dt; const k = 1 - clamp(b.t / b.dur); if (b.pts) for (let i = 2; i < b.pts.length; i += 2) st.bolt(b.pts[i - 2], 1.4, b.pts[i - 1], b.pts[i], 1.2, b.pts[i + 1], b.w, b.c, k); else if (b.bolt) st.bolt(b.ax, b.ay, b.az, b.bx, b.by, b.bz, b.w * 0.8 + 0.05, b.c, k); else { const q = b.w * 1.9 * (0.5 + k * 0.5); st.line(b.ax, b.ay, b.az, b.bx, b.by, b.bz, q, q, b.c, k, 1.4); st.line(b.ax, b.ay, b.az, b.bx, b.by, b.bz, b.w * 0.7, b.w * 0.7, b.c, k, 2.2); } } this.beams = this.beams.filter((b) => b.t < b.dur);
     for (const d of this.decs) { d.t += dt; dec.add(d.s, d.x, d.z, d.sx, d.sx, d.rot, clamp(d.t / d.dur), d.c, d.s === SH.shock || d.s === SH.swing || d.s === SH.rift ? d.a : d.a * (1 - d.t / d.dur), d.p1, d.p2, d.s === SH.swing ? 1 : 0.14, 1.5); } this.decs = this.decs.filter((d) => d.t < d.dur);
     for (const c of this.chunks) { c.t += dt; c.vy -= 20 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; if (c.y < 0.12) { c.y = 0.12; c.vy *= -0.35; c.vx *= 0.6; c.vz *= 0.6; } else { c.rx += dt * 7; c.rz += dt * 5; } P.set(c.x, c.y - Math.max(0, c.t - 3) * 0.2, c.z); E.set(c.rx, c.rz, 0); Q.setFromEuler(E); S.setScalar(c.s); M.compose(P, Q, S); this.chunkB.add(M, 0, 0, 0, 0, c.r, c.g, c.b, 1.6); } this.chunks = this.chunks.filter((c) => c.t < 4.5);
     this.weather(dt); for (const l of this.lights) { l.t += dt; l.l.intensity = l.i * Math.max(0, 1 - l.t / l.d); } for (const b of this.small.values()) b.flush(); this.chunkB.flush(); this.blade.flush(); this.gem.flush(); this.parts.flush(); dec.flush(); st.flush();
-    this.camera(dt, x, z, T); this.hurtFx = Math.max(0, this.hurtFx - dt * 1.6); const low = me.dead ? 1 : clamp((0.32 - me.hp / me.max) * 3), g = this.gfx.grade.uniforms; g.uHurt.value = Math.max(this.hurtFx * 0.8, low * (0.6 + 0.2 * Math.sin(T * 4))); g.uSat.value = w.stop > 0 ? 0.35 : 1.08; g.uVig.value = 0.42 + (this.dusk ? 0.1 : 0);
+    const { x: fx, z: fz } = this.focus; this.camera(dt, x, z, T); this.sight.look(this.cam, tmp.copy(this.sun.position).sub(this.sun.target.position), this.scenery.floor); this.units.update(w.units, al, dt, fx, fz, 36 * this.span, this.sight); this.scenery.show(this.sight);
+    this.hurtFx = Math.max(0, this.hurtFx - dt * 1.6); const low = me.dead ? 1 : clamp((0.32 - me.hp / me.max) * 3), g = this.gfx.grade.uniforms; g.uHurt.value = Math.max(this.hurtFx * 0.8, low * (0.6 + 0.2 * Math.sin(T * 4))); g.uSat.value = w.stop > 0 ? 0.35 : 1.08; g.uVig.value = 0.42 + (this.dusk ? 0.1 : 0);
   }
   private camera(dt: number, x: number, z: number, T: number) {
     const w = this.w, me = w.me, k = 1 - Math.exp(-dt * 7); const dash = w.dash ? 0 : 0.16; this.focus.x += (x + me.vx * dash - this.focus.x) * k; this.focus.z += (z + me.vz * dash - this.focus.z) * k; this.dusk = !!w.dir.boss;
