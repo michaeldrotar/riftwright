@@ -4,7 +4,7 @@ export type Action = 'ab0' | 'ab1' | 'ab2' | 'ab3' | 'pick0' | 'pick1' | 'pick2'
 type Layer = 'menu' | 'battle';
 
 const KEYS: Record<Layer, Record<string, Action>> = {
-  battle: { Space: 'ab0', KeyQ: 'ab1', KeyE: 'ab2', KeyR: 'ab3', Digit1: 'pick0', Digit2: 'pick1', Digit3: 'pick2', Digit4: 'reroll', Tab: 'map', Escape: 'pause', KeyP: 'pause' },
+  battle: { Space: 'ab0', KeyQ: 'ab1', KeyE: 'ab2', KeyR: 'ab3', Digit1: 'pick0', Digit2: 'pick1', Digit3: 'pick2', Digit4: 'reroll', Tab: 'map', Escape: 'pause' },
   menu: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back', KeyQ: 'prev', KeyE: 'next' },
 };
 /** Standard gamepad layout: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 D-pad. */

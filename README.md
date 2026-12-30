@@ -22,7 +22,7 @@ npm run dev    # http://localhost:5290/play
 | Map, pause | View, Menu | Tab, Esc | Buttons |
 | Mute | In settings | M | In settings |
 
-Menus work with a stick or D-pad, arrow keys, mouse or touch.
+Menus work with a stick or D-pad, arrow keys, mouse or touch. Esc closes what is open or goes back a step. On the title and in the workshop it opens the settings when there is nothing left to close.
 
 ## A run
 
