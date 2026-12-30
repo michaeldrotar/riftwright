@@ -20,14 +20,14 @@ export function moveFocus(dir: 'up' | 'down' | 'left' | 'right') {
   }
   if (!best) return false; best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return true;
 }
-type Fn = () => void; const backs: { fn: Fn }[] = [], tabs: { fn: (d: 1 | -1) => void }[] = [];
+type Back = (a: 'back' | 'menu') => void; const backs: { fn: Back }[] = [], tabs: { fn: (d: 1 | -1) => void }[] = [];
 const useStack = <T extends { fn: unknown }>(stack: T[], fn: T['fn'], on: boolean) => { const r = useRef({ fn } as T); r.current.fn = fn; useEffect(() => { if (!on) return; const x = r.current; stack.push(x); return () => { stack.splice(stack.indexOf(x), 1); }; }, [on]); };
-/** What B or Escape does while this component is on screen. The newest one wins. */
-export const useBack = (fn: Fn, on = true) => useStack(backs, fn, on);
+/** What B ('back'), or Escape and Start ('menu'), do while this component is on screen. The newest one wins. */
+export const useBack = (fn: Back, on = true) => useStack(backs, fn, on);
 /** What LB and RB (Q and E) do while this component is on screen. */
 export const useTabs = (fn: (d: 1 | -1) => void, on = true) => useStack(tabs, fn, on);
 export function menuAction(a: Action) {
-  if (a === 'up' || a === 'down' || a === 'left' || a === 'right') moveFocus(a); else if (a === 'ok') { const e = document.activeElement as HTMLElement | null; if (e && scope().contains(e) && e !== document.body) e.click(); else focusFirst(); } else if (a === 'back') backs[backs.length - 1]?.fn(); else if (a === 'prev' || a === 'next') tabs[tabs.length - 1]?.fn(a === 'next' ? 1 : -1);
+  if (a === 'up' || a === 'down' || a === 'left' || a === 'right') moveFocus(a); else if (a === 'ok') { const e = document.activeElement as HTMLElement | null; if (e && scope().contains(e) && e !== document.body) e.click(); else focusFirst(); } else if (a === 'back' || a === 'menu') backs[backs.length - 1]?.fn(a); else if (a === 'prev' || a === 'next') tabs[tabs.length - 1]?.fn(a === 'next' ? 1 : -1);
 }
 /** Keeps focus on something sensible after a screen changes, for players without a pointer. */
 export const useFirstFocus = (key: unknown) => useEffect(() => { if (input.device === 'keys' || input.device === 'pad') focusFirst(); }, [key]);
