@@ -22,3 +22,12 @@ it('keeps the volumes while muted', () => {
   expect(G.settings).toEqual({ ...DEFAULTS, master: 0.6, sfx: 0.3, music: 0.2 });
 });
 it('pauses with Esc alone', () => { input.setLayer('battle'); press('KeyP'); expect(did).toEqual([]); press('Escape'); expect(did).toEqual(['pause']); });
+
+it('moves the menu with a controller, but not in the direction held while pausing', () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, id: 'pad', axes: [0, 0], buttons }; let now = 0;
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] }); dispatchEvent(new Event('gamepadconnected')); const wait = (ms: number) => { for (const end = now + ms; now < end;) input.poll(now += 16); };
+  input.setLayer('battle'); input.onAction = (a) => { did.push(a); if (a === 'pause') input.setLayer('menu'); };
+  pad.axes[1] = 1; wait(1000); expect(did).toEqual([]); buttons[9].pressed = true; wait(1000); expect(did).toEqual(['pause']);
+  pad.axes[1] = 0; wait(50); pad.axes[1] = 1; wait(50); expect(did).toEqual(['pause', 'down']); wait(1000); expect(did.length).toBeGreaterThan(5);
+  pad.axes[1] = 0; wait(50); did = []; buttons[15].pressed = buttons[0].pressed = true; wait(50); expect(did).toEqual(['ok', 'right']);
+});

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { audio, type Mood } from '../audio/audio';
 import { loadSettings, storeSave, storeSettings, type Settings } from '../core/save';
-import { Pace } from '../core/pace';
 import type { Save, Settlement } from '../game/model';
 import type { Gfx } from '../render/gfx';
 import type { HangarView } from '../render/hangar';
@@ -14,10 +13,10 @@ export type Screen = 'title' | 'new' | 'home' | 'battle' | 'result';
 export const G = {
   save: null as Save | null, settings: loadSettings() as Settings, screen: 'title' as Screen, station: 'deploy' as Station, gfx: null as unknown as Gfx, hangar: null as unknown as HangarView, thumbs: null as unknown as Thumbs,
   /** What the last run brought home. */ settled: null as Settlement | null, modal: null as null | (() => ComponentChildren), slot: null as string | null, preview: null as null | { chassis?: string; slot?: string; def?: string }, startBattle: (() => { }) as (map: string, threat: number) => void, saveWarn: false,
+  /** Something changed that a paused battle has to draw. */ wake: () => { },
 };
 const subs = new Set<() => void>();
-export const pace = new Pace();
-export const refresh = () => { pace.stir(performance.now()); for (const f of subs) f(); };
+export const refresh = () => { G.wake(); for (const f of subs) f(); };
 export const useG = () => { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []); return G; };
 export const persist = () => { if (G.save && !storeSave(G.save)) G.saveWarn = true; };
 /** Runs a change on the save, stores it and redraws. */
@@ -26,7 +25,7 @@ export const go = (screen: Screen) => { G.screen = screen; G.modal = null; G.pre
 export const modal = (m: G2['modal']) => { G.modal = m; hideTip(); refresh(); };
 type G2 = typeof G;
 export const setSettings = (p: Partial<Settings>) => { Object.assign(G.settings, p); storeSettings(G.settings); applySettings(); refresh(); };
-export const applySettings = () => { const s = G.settings; pace.full = s.full; audio.vol = { master: s.master, sfx: s.sfx, music: s.music }; audio.muted = s.muted; audio.background = s.backgroundSound; audio.apply(); G.gfx?.setQuality(s.quality === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high') : s.quality); const px = (Math.min(innerWidth, innerHeight) < 560 ? 13 : Math.max(11.8, Math.min(innerHeight / 67.5, innerWidth / 106))) * s.scale; document.documentElement.style.fontSize = px + 'px'; document.documentElement.classList.toggle('calm', s.reduced); if (G.hangar) G.hangar.shakeAmt = s.shake; };
+export const applySettings = () => { const s = G.settings; audio.vol = { master: s.master, sfx: s.sfx, music: s.music }; audio.muted = s.muted; audio.background = s.backgroundSound; audio.apply(); G.gfx?.setQuality(s.quality === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high') : s.quality); const px = (Math.min(innerWidth, innerHeight) < 560 ? 13 : Math.max(11.8, Math.min(innerHeight / 67.5, innerWidth / 106))) * s.scale; document.documentElement.style.fontSize = px + 'px'; document.documentElement.classList.toggle('calm', s.reduced); if (G.hangar) G.hangar.shakeAmt = s.shake; };
 
 /* ── tooltips ── */
 export const tipState = { node: null as null | (() => ComponentChildren), x: 0, y: 0, w: 0, h: 0, set: (() => { }) as () => void };

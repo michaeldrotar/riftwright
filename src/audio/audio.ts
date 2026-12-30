@@ -1,3 +1,5 @@
+import { openSound, type Sound } from 'stubworks/sound';
+
 /** All sound is synthesized: a small recipe table for effects and a step sequencer for music. */
 type Tone = { t: 'tone'; f: number; to?: number; d: number; v?: number; w?: OscillatorType; at?: number; fm?: number; fr?: number; a?: number };
 type Noise = { t: 'noise'; f: number; to?: number; d: number; v?: number; q?: number; ft?: BiquadFilterType; at?: number; a?: number };
@@ -24,22 +26,19 @@ export type Mood = 'none' | 'title' | 'hangar' | 'map' | 'battle' | 'boss';
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 class Audio {
-  ctx: AudioContext | null = null; private sfxBus!: GainNode; private musBus!: GainNode; private master!: GainNode; private noiseBuf!: AudioBuffer; private last: Record<string, number> = {}; private voices = 0; private echo!: GainNode; private gate!: GainNode; private rest = false; muted = false;
+  ctx: AudioContext | null = null; private sfxBus!: GainNode; private musBus!: GainNode; private master!: GainNode; private noiseBuf!: AudioBuffer; private last: Record<string, number> = {}; private voices = 0; private echo!: GainNode; private sound!: Sound; muted = false;
   /** Go on playing while the game isn't the focused window and tab. */ background = false;
   vol = { master: 0.8, sfx: 0.8, music: 0.5 }; mood: Mood = 'none'; intensity = 0; private step = 0; private next = 0; private chord = 0; private cur: Mood = 'none'; private root = 0;
-  /** Browsers only allow sound after a gesture. From then on it plays while the game is the focused window and tab, and elsewhere only if the player asked for that. */
+  /** Browsers only allow sound after a gesture. */
   unlock() {
-    if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; } const c = (this.ctx = new AudioContext()); this.master = c.createGain(); const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.16; this.gate = c.createGain(); this.gate.gain.value = this.muted ? 0 : 1; this.master.connect(lim).connect(this.gate).connect(c.destination); this.sfxBus = c.createGain(); this.musBus = c.createGain(); this.sfxBus.connect(this.master); this.musBus.connect(this.master);
+    if (this.ctx) return; const c = (this.ctx = new AudioContext()); this.master = c.createGain(); const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.16; this.sound = openSound(c, { audible: () => !this.muted && this.vol.master * (this.vol.sfx + this.vol.music) > 0, background: () => this.background }); this.master.connect(lim).connect(this.sound.out).connect(c.destination); this.sfxBus = c.createGain(); this.musBus = c.createGain(); this.sfxBus.connect(this.master); this.musBus.connect(this.master);
     this.echo = c.createGain(); this.echo.gain.value = 0.3; const d = c.createDelay(1); d.delayTime.value = 0.34; const fb = c.createGain(); fb.gain.value = 0.36; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700; this.echo.connect(d); d.connect(lp).connect(fb).connect(d); lp.connect(this.musBus);
     const n = c.sampleRate * 2; this.noiseBuf = c.createBuffer(1, n, c.sampleRate); const a = this.noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; this.apply(); setInterval(() => this.tick(), 60);
-    const here = (on: boolean) => { const { master, sfx, music } = this.vol; if (on || (this.background && !this.muted && master * (sfx + music) > 0)) { void c.resume(); if (this.rest) this.hush(c.currentTime, true); this.rest = false; } else { void c.suspend(); this.rest = true; } };
-    addEventListener('blur', () => here(false)); addEventListener('focus', () => here(true)); document.addEventListener('visibilitychange', () => { here(!document.hidden && document.hasFocus()); this.tick(); });
+    document.addEventListener('visibilitychange', () => this.tick());
   }
-  apply() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.musBus.gain.setTargetAtTime(this.vol.music * 0.62, t, 0.05); this.hush(t); }
-  /** Muting closes the way out, so echoes stop too, over just long enough not to click. The music keeps its place behind it. Coming back from a rest fades in the same way. */
-  private hush(t: number, back = false) { const g = this.gate.gain, on = this.muted ? 0 : 1; g.cancelScheduledValues(t); if (back) g.setValueAtTime(0, t); g.setTargetAtTime(on, t, on ? 0.03 : 0.003); g.setValueAtTime(on, t + (on ? 0.15 : 0.015)); }
+  apply() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.musBus.gain.setTargetAtTime(this.vol.music * 0.62, t, 0.05); this.sound.follow(); }
   play(id: string, v = 1, pan = 0) {
-    const c = this.ctx, r = S[id]; if (!c || !r || c.state !== 'running' || this.vol.sfx <= 0 || v < 0.02) return; const t = c.currentTime; if (t - (this.last[id] ?? -9) < (GAP[id] ?? 0.03) || this.voices > 46) return; this.last[id] = t; const out = c.createGain(); out.gain.value = v; let end: AudioNode = out; if (pan) { const p = c.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); out.connect(p); end = p; } end.connect(this.sfxBus); const j = 0.94 + Math.random() * 0.12; for (const q of r) this.voice(q, out, t, j);
+    const c = this.ctx, r = S[id]; if (!c || !r || !this.sound.open || c.state !== 'running' || this.vol.sfx <= 0 || v < 0.02) return; const t = c.currentTime; if (t - (this.last[id] ?? -9) < (GAP[id] ?? 0.03) || this.voices > 46) return; this.last[id] = t; const out = c.createGain(); out.gain.value = v; let end: AudioNode = out; if (pan) { const p = c.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); out.connect(p); end = p; } end.connect(this.sfxBus); const j = 0.94 + Math.random() * 0.12; for (const q of r) this.voice(q, out, t, j);
   }
   private voice(q: Tone | Noise, out: AudioNode, t0: number, j: number) {
     const c = this.ctx!, t = t0 + (q.at ?? 0), g = c.createGain(), v = q.v ?? 0.3, a = q.a ?? 0.004; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0005, t + a + q.d); g.connect(out); this.voices++; let src: AudioScheduledSourceNode; let off = 0;
