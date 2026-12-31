@@ -1,4 +1,4 @@
-import { TAU, clamp, lerp } from '../core/util';
+import { TAU, clamp, lerp, dist, toward } from '../core/util';
 import { BOSSES, type BossDef } from '../data/bosses';
 import type { MapDef, QuestType } from '../data/maps';
 import { FRONTS } from '../data/story';
@@ -45,7 +45,7 @@ export class Director {
     if (!this.warned && t >= this.bossAt - 25) { this.warned = true; w.say(this.foe.warn, true); w.sfx('elite'); } if (!this.boss && t >= this.bossAt) this.summonBoss(); const b = this.boss; if (b && !b.dead) this.boss = b;
   }
   private gates(dt: number, m: number) {
-    const w = this.w, map = w.map; const want = Math.round(lerp(w.def.portals[0], w.def.portals[1], clamp(w.t / 1000))); this.portalCd -= dt; if (!this.next || this.portals.some((p) => p.x === this.next!.x && p.z === this.next!.z)) { const free = map.portals.filter((p) => !this.portals.some((q) => q.x === p.x && q.z === p.z) && !this.targets.some((u) => !u.dead && Math.hypot(u.x - p.x, u.z - p.z) < 6)); const early = free.filter((p) => Math.hypot(p.x - map.base.x, p.z - map.base.z) < 48); this.next = w.rng.pick(m < 1 && early.length ? early : free.length ? free : map.portals); }
+    const w = this.w, map = w.map; const want = Math.round(lerp(w.def.portals[0], w.def.portals[1], clamp(w.t / 1000))); this.portalCd -= dt; if (!this.next || this.portals.some((p) => p.x === this.next!.x && p.z === this.next!.z)) { const free = map.portals.filter((p) => !this.portals.some((q) => q.x === p.x && q.z === p.z) && !this.targets.some((u) => !u.dead && dist(u, p) < 6)); const early = free.filter((p) => dist(p, map.base) < 48); this.next = w.rng.pick(m < 1 && early.length ? early : free.length ? free : map.portals); }
     if (this.portals.length < want && this.portalCd <= 0) { const p = this.next!; this.next = null; this.portals.push({ x: p.x, z: p.z, t: 0, life: w.rng.range(75, 100), acc: 1.2, open: 0 }); this.portalCd = 2.5; w.fx.push({ k: 'spawn', x: p.x, z: p.z, r: 5 }); w.sfx('rift', p.x, p.z); if (w.t - this.sayT.portal > 100 && w.t > 5) { this.sayT.portal = w.t; w.say({ who: 'oda', text: w.rng.pick(this.text.portal) }); } }
     for (const p of this.portals) { p.t += dt; p.open = Math.min(1, p.t / 2.4); if (p.t < 2.4) continue; p.acc -= dt; if (p.acc > 0) continue; const gap = w.rng.range(1.5, 2.4); p.acc = gap; const cap = this.cap(m); if (w.alive >= cap) continue; const n = Math.round(((this.flow(m) * (this.surge > 0 ? 2.3 : 1)) / Math.max(1, this.portals.length)) * gap + w.rng.next()); this.pour(p, Math.min(n, cap - w.alive), m); }
     this.bigCd -= dt; this.eliteCd -= dt; const p = this.portals.find((q) => q.open >= 1); if (p && this.bigCd <= 0) { this.bigCd = Math.max(9, 40 - m * 1.6) * w.rng.range(0.8, 1.2); this.brute(p, m); }
@@ -60,7 +60,7 @@ export class Director {
   /** One of the big ones, sent on its own. */
   brute(p: Spot, m: number) { const w = this.w, k = this.kind(m, true); if (!k) return; w.foe(k, p.x, p.z); w.fx.push({ k: 'spawn', x: p.x, z: p.z, r: 3.2 }); w.sfx('roar', p.x, p.z, 0.5); }
   /** Hostile buildings take slow shots at whoever comes close. */
-  private shoot(dt: number) { const w = this.w, me = w.me; for (const u of this.targets) { if (u.dead || (u.cd -= dt) > 0) continue; const d = Math.hypot(me.x - u.x, me.z - u.z); if (d > 17 || me.dead || w.buff('cloak')) continue; u.cd = u.type === 'nest' ? 2.6 : 2.1; const n = u.type === 'nest' ? 10 : 3, a0 = Math.atan2(me.x - u.x, me.z - u.z); for (let i = 0; i < n; i++) { const a = u.type === 'nest' ? (i / n) * TAU + w.t : a0 + (i - 1) * 0.28; w.shoot({ x: u.x + Math.sin(a) * u.r, z: u.z + Math.cos(a) * u.r, y: 1.4, vx: Math.sin(a) * 9, vz: Math.cos(a) * 9, dmg: u.dmg * w.hard.dmg, dt: 'void', size: 1.3, life: 2.3, style: 'orb', team: 1, o: { dt: 'void' }, from: u }); } w.sfx('plasma', u.x, u.z, 0.4); } }
+  private shoot(dt: number) { const w = this.w, me = w.me; for (const u of this.targets) { if (u.dead || (u.cd -= dt) > 0) continue; const d = dist(me, u); if (d > 17 || me.dead || w.buff('cloak')) continue; u.cd = u.type === 'nest' ? 2.6 : 2.1; const n = u.type === 'nest' ? 10 : 3, a0 = toward(u, me); for (let i = 0; i < n; i++) { const a = u.type === 'nest' ? (i / n) * TAU + w.t : a0 + (i - 1) * 0.28; w.shoot({ x: u.x + Math.sin(a) * u.r, z: u.z + Math.cos(a) * u.r, y: 1.4, vx: Math.sin(a) * 9, vz: Math.cos(a) * 9, dmg: u.dmg * w.hard.dmg, dt: 'void', size: 1.3, life: 2.3, style: 'orb', team: 1, o: { dt: 'void' }, from: u }); } w.sfx('plasma', u.x, u.z, 0.4); } }
 
   /* ───────── quests ───────── */
   begin(type: QuestType, at: Spot) { if (this.quest) this.finish(this.quest); const q = new Quest(this.w, type, at); this.quest = q; const x = this.questText(type); this.w.banner(x?.name ?? 'Orders', x?.goal, 'info'); if (x) this.w.say(x.start, true); this.w.sfx('quest'); }
@@ -75,10 +75,10 @@ export class Director {
 
   /* ───────── the boss ───────── */
   private summonBoss() {
-    const w = this.w, d = this.foe; if (this.quest) this.finish(this.quest); const me = w.me; const p = [...w.map.portals].sort((a, b) => Math.abs(Math.hypot(a.x - me.x, a.z - me.z) - 24) - Math.abs(Math.hypot(b.x - me.x, b.z - me.z) - 24))[0]; const u = new Unit('boss', p.x, p.z); u.type = d.id; u.boss = d; u.name = d.name; u.flying = d.flying; u.max = BOSS_HULL * w.hard.hp; u.hp = u.max * (1 - 0.1 * this.anchorsDown); u.dmg = d.dmg * w.hard.dmg; u.speed = d.speed * 1.25; u.r = d.r; u.armor = d.armor; u.dt = d.dt; u.big = true; u.cd = 2.6; u.invuln = 2; u.face = Math.atan2(me.x - p.x, me.z - p.z); w.units.push(u); this.boss = u; arrive(w, u);
+    const w = this.w, d = this.foe; if (this.quest) this.finish(this.quest); const me = w.me; const p = [...w.map.portals].sort((a, b) => Math.abs(dist(a, me) - 24) - Math.abs(dist(b, me) - 24))[0]; const u = new Unit('boss', p.x, p.z); u.type = d.id; u.boss = d; u.name = d.name; u.flying = d.flying; u.max = BOSS_HULL * w.hard.hp; u.hp = u.max * (1 - 0.1 * this.anchorsDown); u.dmg = d.dmg * w.hard.dmg; u.speed = d.speed * 1.25; u.r = d.r; u.armor = d.armor; u.dt = d.dt; u.big = true; u.cd = 2.6; u.invuln = 2; u.face = toward(p, me); w.units.push(u); this.boss = u; arrive(w, u);
     w.sfx('roar', p.x, p.z); w.banner(u.name, d.title, 'boss'); w.say(d.intro, true); if (u.hp < u.max * 0.667) u.hp = u.max * 0.667; for (const q of w.units) if (q.team === 1 && q.kind === 'foe') q.goal = null;
   }
   bossPhase(p: number) { const x = this.foe; this.w.say(p === 1 ? x.phase2 : x.phase3, true); this.w.banner(p === 1 ? 'Phase 2' : 'Phase 3', undefined, 'boss'); }
   bossDown(u: Unit) { const w = this.w; if (w.over) return; w.over = 'won'; w.say(this.foe.down, true); w.teles = []; w.shots = w.shots.filter((s) => s.team === 0); w.sfx('bossdie', u.x, u.z); w.fx.push({ k: 'shake', v: 1 }); for (const q of w.units) if (q.team === 1 && !q.dead && q !== u) { q.dead = true; w.fx.push({ k: 'die', x: q.x, z: q.z, y: q.y, type: q.type, r: q.r, faction: q.def?.faction }); } for (const d of w.drops) if (d.kind !== 'kit') d.pull = 10; }
 }
-const far = (p: Spot, all: Spot[]) => Math.min(...all.map((q) => Math.hypot(p.x - q.x, p.z - q.z)));
+const far = (p: Spot, all: Spot[]) => Math.min(...all.map((q) => dist(p, q)));

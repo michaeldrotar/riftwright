@@ -12,7 +12,7 @@ import { MAX_MARK, type Mech, type Save } from '../game/model';
 import { activeMech, buildFrame, damaged, dismantle, frameSlots, improve, markCost, mechRepairCost, mount, mountInfo, moveParts, partsFor, pay, randomName, repairCost, unmount, type MountState } from '../game/workshop';
 import { roman } from '../core/util';
 import { input } from '../core/input';
-import { AB_KEYS, AbilityInfo, Bar, Btn, CostList, Icon, Key, Mark, Pic, Plate, Progress, SLOT_ICON, Tag, Window, abilityOf, count, leave, conditionText, duraColor, slotName, slotType, teacher, thumb, usePick, weaponLine, weaponRate } from './kit';
+import { AB_KEYS, AbilityInfo, Bar, Btn, CostList, FramePic, Icon, Key, Mark, Pic, Plate, Progress, SLOT_ICON, Tag, Window, abilityOf, count, leave, conditionText, duraColor, slotName, slotType, teacher, usePick, weaponLine, weaponRate } from './kit';
 import { Radio, RepairAll } from './home';
 import { useBack, useFirstFocus, useTabs } from './nav';
 import { G, act, click, modal, refresh } from './state';
@@ -102,7 +102,6 @@ const Head = ({ title, step }: { title: string; step?: (d: number) => void }) =>
 /** The mounts of a frame whose abilities work, in words. */
 const wired = (c: ChassisDef) => c.live.map((k) => (k === 'chassis' ? 'the frame itself' : slotName(k).toLowerCase())).join(', ');
 const mounts = (c: ChassisDef) => { const w = c.slots.filter((x) => isWeaponSlot(x.type)).length, mod = c.slots.filter((x) => x.type === 'mod').length, bk = c.slots.filter((x) => x.type === 'back').length; return `${w} weapon ${w > 1 ? 'mounts' : 'mount'}, ${bk ? `${bk} back, ` : ''}${mod} ${mod > 1 ? 'modules' : 'module'}`; };
-const FramePic = ({ id, hidden, dead }: { id: string; hidden?: boolean; dead?: boolean }) => { const u = thumb('chassis:' + id); return <span class={`pic ${hidden ? 'plan' : ''} ${dead ? 'dead' : ''}`}>{u ? <img src={u} alt="" /> : <Icon n="battle-mech" />}</span>; };
 function FramePanel({ m, s }: { m: Mech; s: Save }) {
   const c = CHASSIS[m.chassis], id = 'c:' + c.id, up = markCost(s, id), mk = markOf(s, id), room = frameSlots(s) - s.mechs.length; const [at, pick] = usePick('');
   useEffect(() => { G.preview = at && s.blueprints.includes('c:' + at) ? { chassis: at } : null; refresh(); }, [at]); useEffect(() => () => { G.preview = null; s.fresh = s.fresh.filter((x) => !x.startsWith('c:')); }, []);

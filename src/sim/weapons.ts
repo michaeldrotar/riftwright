@@ -1,4 +1,4 @@
-import { TAU, angDiff, clamp } from '../core/util';
+import { TAU, angDiff, clamp, dist, toward } from '../core/util';
 import type { WeaponUpKey } from '../data/upgrades';
 import { PARTS } from '../data/parts';
 import type { Special, Status, Tag, WeaponDef } from '../data/types';
@@ -59,26 +59,28 @@ export function stepWeapons(w: World, dt: number) {
     if (a.cd > 0) continue; const range = w.range(a); const see = c.kind === 'gun' || c.kind === 'cone'; const t = c.kind === 'nova' ? w.foesNear(me.x, me.z, c.range * w.area(a)) : pick(w, a, me.x, me.z, range, see); if (!t) continue; aim ??= t;
     const spun = c.ramp && c.kind === 'gun' ? (a.heat = Math.min(1, a.heat + 0.12)) * c.ramp : 0; a.cd = Math.max(a.cd, -0.05) + 1 / (c.rate * (1 + spun)); a.shots++; fire(w, a, t, range);
   }
-  if (aim) { me.aim = Math.atan2(aim.x - me.x, aim.z - me.z); w.aimT = 0.6; } else if ((w.aimT -= full) < 0) me.aim = me.face;
+  if (aim) { me.aim = toward(me, aim); w.aimT = 0.6; } else if ((w.aimT -= full) < 0) me.aim = me.face;
 }
 /** What a hit from this weapon carries with it. */
 export const opt = (a: Arm, x: Partial<HitOpt> = {}): HitOpt => { const c = a.cur; return { dt: c.dt, arm: a, crit: a.crit, melee: c.kind === 'melee' || c.kind === 'orbit', status: c.status, amt: c.amt, knock: c.knock, stun: c.stun, freeze: c.freeze, leech: c.leech, raise: c.raise, execute: c.execute, nth: !!c.nth && a.shots % c.nth === 0, ...x }; };
 const muzzle = (w: World, a: Arm, ang: number) => { const s = a.slot.includes('L') ? 1 : a.slot.includes('R') ? -1 : 0, k = w.build.scale; return { x: w.me.x + (Math.cos(ang) * 0.75 * s + Math.sin(ang) * 0.9) * k, z: w.me.z + (-Math.sin(ang) * 0.75 * s + Math.cos(ang) * 0.9) * k }; };
 const SOUND: Partial<Record<WeaponDef['kind'], string>> = { cone: 'flame', lob: 'missile', homing: 'pew', chain: 'zap', nova: 'frost', strike: 'holy', well: 'void' };
 
+/** One shot out of a barrel. */
+const bullet = (w: World, a: Arm, x: number, z: number, ang: number, dmg: number, range: number, o = opt(a)) => { const c = a.cur, sp = c.speed!; w.shoot({ x, z, vx: Math.sin(ang) * sp, vz: Math.cos(ang) * sp, dmg, dt: c.dt, size: c.size ?? 1, life: (range + 1.5) / sp, pierce: c.pierce ?? 0, splash: (c.splash ?? 0) * w.area(a), style: c.dmg > 60 ? 'rail' : c.splash && c.size ? 'plasma' : 'shot', o, pool: c.pool, pull: c.pull, split: c.split, bounce: c.bounce }); };
 /** Shots all the way around, evenly spread. */
-export function volley(w: World, a: Arm, n: number, range = w.range(a), k = 1) { const c = a.cur, me = w.me, sp = c.speed!, off = w.rng.range(0, TAU); for (let i = 0; i < n; i++) { const q = off + (i / n) * TAU; w.shoot({ x: me.x + Math.sin(q) * 0.8, z: me.z + Math.cos(q) * 0.8, vx: Math.sin(q) * sp, vz: Math.cos(q) * sp, dmg: w.dmgOf(a) * k, dt: c.dt, size: c.size ?? 1, life: (range + 1.5) / sp, pierce: c.pierce ?? 0, splash: (c.splash ?? 0) * w.area(a), style: c.dmg > 60 ? 'rail' : c.splash && c.size ? 'plasma' : 'shot', o: opt(a), pool: c.pool, pull: c.pull, split: c.split, bounce: c.bounce }); } }
+export function volley(w: World, a: Arm, n: number, range = w.range(a), k = 1) { const me = w.me, off = w.rng.range(0, TAU); for (let i = 0; i < n; i++) { const q = off + (i / n) * TAU; bullet(w, a, me.x + Math.sin(q) * 0.8, me.z + Math.cos(q) * 0.8, q, w.dmgOf(a) * k, range); } }
 /** One sweep of a melee weapon. */
 function swing(w: World, a: Arm, t: Unit, ang: number, range: number, dmg: number) {
-  const c = a.cur, me = w.me, arc = Math.min(TAU, c.arc! * a.area); let hits = 0; w.foes.each(me.x, me.z, range + 2.5, (u) => { if (u.dead || Math.hypot(u.x - me.x, u.z - me.z) - u.r > range || (arc < 6.2 && Math.abs(angDiff(ang, Math.atan2(u.x - me.x, u.z - me.z))) > arc / 2 + Math.atan2(u.r, Math.hypot(u.x - me.x, u.z - me.z)))) return; hits++; w.hit(u, dmg * (c.ramp ? 1 + a.heat * c.ramp : 1), opt(a)); });
+  const c = a.cur, me = w.me, arc = Math.min(TAU, c.arc! * a.area); let hits = 0; w.foes.each(me.x, me.z, range + 2.5, (u) => { if (u.dead || dist(u, me) - u.r > range || (arc < 6.2 && Math.abs(angDiff(ang, toward(me, u))) > arc / 2 + Math.atan2(u.r, dist(u, me)))) return; hits++; w.hit(u, dmg * (c.ramp ? 1 + a.heat * c.ramp : 1), opt(a)); });
       if (c.ramp) a.heat = Math.min(1, a.heat + 0.35 / c.rate + 0.2 / c.rate); if (c.splash) w.blast(t.x, t.z, c.splash * w.area(a), dmg * 0.6, opt(a, { melee: true })); if (hits) { if (c.heal) w.heal(c.heal * a.pow * Math.min(8, hits)); if (c.shield) w.guard(c.shield * a.pow); if (c.pool) w.pool(t.x, t.z, (c.splash ?? 2) * w.area(a), dmg * c.pool, a); } w.fx.push({ k: 'swing', x: me.x, z: me.z, ang, arc: Math.min(6.28, arc), r: range, dt: c.dt, slot: a.slot });
 }
 export function fire(w: World, a: Arm, t: Unit, range = w.range(a)) {
-  const c = a.cur, me = w.me, ang = Math.atan2(t.x - me.x, t.z - me.z), dmg = w.dmgOf(a), ar = w.area(a); const n = c.count ?? 1, split = w.flag('splitShot'); const id = c.kind === 'gun' ? (c.count! > 5 ? 'shotgun' : c.dmg > 60 ? 'rail' : c.splash ? 'plasma' : c.dmg > 15 ? 'cannon' : 'gun') : c.kind === 'melee' ? (c.dmg > 45 ? 'slam' : c.rate > 2.4 ? 'saw' : 'punch') : c.kind === 'lob' && c.dmg > 60 ? 'mortar' : c.dt === 'cryo' && c.kind === 'cone' ? 'spray' : SOUND[c.kind]; if (id) w.sfx(id, me.x, me.z, 0.55);
+  const c = a.cur, me = w.me, ang = toward(me, t), dmg = w.dmgOf(a), ar = w.area(a); const n = c.count ?? 1, split = w.flag('splitShot'); const id = c.kind === 'gun' ? (c.count! > 5 ? 'shotgun' : c.dmg > 60 ? 'rail' : c.splash ? 'plasma' : c.dmg > 15 ? 'cannon' : 'gun') : c.kind === 'melee' ? (c.dmg > 45 ? 'slam' : c.rate > 2.4 ? 'saw' : 'punch') : c.kind === 'lob' && c.dmg > 60 ? 'mortar' : c.dt === 'cryo' && c.kind === 'cone' ? 'spray' : SOUND[c.kind]; if (id) w.sfx(id, me.x, me.z, 0.55);
   switch (c.kind) {
     case 'gun': {
-      const m = muzzle(w, a, ang), sp = c.speed!, lead = Math.min(0.8, Math.hypot(t.x - m.x, t.z - m.z) / sp); const base = Math.atan2(t.x + t.vx * lead - m.x, t.z + t.vz * lead - m.z); if (c.ring) { volley(w, a, n + split * 2, range); w.kick(a.slot, ang, c.dt); break; } const k = n + (n < 6 ? split : split * 2), fan = Math.max(c.spread ?? 0, k > 1 ? Math.min(0.5, 0.07 * (k - 1)) : 0); const nth = w.flag('fourthShot') && a.shots % 4 === 0;
-      for (let i = 0; i < k; i++) { const off = k > 1 ? ((i / (k - 1)) * 2 - 1) * fan : (w.rng.next() * 2 - 1) * (c.spread ?? 0), q = base + off + (k > 5 ? w.rng.range(-0.04, 0.04) : 0); w.shoot({ x: m.x, z: m.z, vx: Math.sin(q) * sp, vz: Math.cos(q) * sp, dmg, dt: c.dt, size: c.size ?? 1, life: (range + 1.5) / sp, pierce: c.pierce ?? 0, splash: (c.splash ?? 0) * ar, style: c.dmg > 60 ? 'rail' : c.splash && c.size ? 'plasma' : 'shot', o: opt(a, nth ? { nth: true } : {}), pool: c.pool, pull: c.pull, split: c.split, bounce: c.bounce }); }
+      const m = muzzle(w, a, ang), lead = Math.min(0.8, dist(t, m) / c.speed!); const base = Math.atan2(t.x + t.vx * lead - m.x, t.z + t.vz * lead - m.z); if (c.ring) { volley(w, a, n + split * 2, range); w.kick(a.slot, ang, c.dt); break; } const k = n + (n < 6 ? split : split * 2), fan = Math.max(c.spread ?? 0, k > 1 ? Math.min(0.5, 0.07 * (k - 1)) : 0); const nth = w.flag('fourthShot') && a.shots % 4 === 0;
+      for (let i = 0; i < k; i++) { const off = k > 1 ? ((i / (k - 1)) * 2 - 1) * fan : (w.rng.next() * 2 - 1) * (c.spread ?? 0), q = base + off + (k > 5 ? w.rng.range(-0.04, 0.04) : 0); bullet(w, a, m.x, m.z, q, dmg, range, opt(a, nth ? { nth: true } : {})); }
       w.fx.push({ k: 'muzzle', x: m.x, z: m.z, ang, dt: c.dt, slot: a.slot, big: c.dmg > 15 }); break;
     }
     case 'melee': {
@@ -102,8 +104,8 @@ function sweep(w: World, a: Arm, dt: number, rate: number): Unit | null {
 function beam(w: World, a: Arm, dt: number, rate: number): Unit | null {
   const c = a.cur; if (c.sweep) return sweep(w, a, dt, rate); const me = w.me, n = c.count!, range = w.range(a); a.beams.length = n; let first: Unit | null = null; a.tick -= dt; const re = a.tick <= 0; if (re) a.tick = 0.3; const go = a.cd <= 0; if (go) { a.cd = 1 / c.rate; a.shots++; }
   for (let i = 0; i < n; i++) {
-    let t = a.beams[i] ?? null; if (t && (t.dead || t.vis <= 0 || t.invuln > 0 || Math.hypot(t.x - me.x, t.z - me.z) - t.r > range * 1.08)) { t = null; } if (!t || (re && c.aim === 'pack')) { const s = pick(w, a, me.x, me.z, range, true, a.beams.slice(0, i)); if (s !== t) { t = s; if (!c.pierce) a.heat *= 0.35; } } a.beams[i] = t; if (!t) continue; first ??= t; if (!go) continue;
-    a.heat = Math.min(1, a.heat + (0.5 + 0.5 / rate) * 0.075 + 0.06); const dmg = w.dmgOf(a) * (1 + a.heat * (c.ramp ?? 0)); const ang = Math.atan2(t.x - me.x, t.z - me.z), m = muzzle(w, a, ang); let x2 = t.x, z2 = t.z;
+    let t = a.beams[i] ?? null; if (t && (t.dead || t.vis <= 0 || t.invuln > 0 || dist(t, me) - t.r > range * 1.08)) { t = null; } if (!t || (re && c.aim === 'pack')) { const s = pick(w, a, me.x, me.z, range, true, a.beams.slice(0, i)); if (s !== t) { t = s; if (!c.pierce) a.heat *= 0.35; } } a.beams[i] = t; if (!t) continue; first ??= t; if (!go) continue;
+    a.heat = Math.min(1, a.heat + (0.5 + 0.5 / rate) * 0.075 + 0.06); const dmg = w.dmgOf(a) * (1 + a.heat * (c.ramp ?? 0)); const ang = toward(me, t), m = muzzle(w, a, ang); let x2 = t.x, z2 = t.z;
     if (c.pierce) { x2 = me.x + Math.sin(ang) * range; z2 = me.z + Math.cos(ang) * range; w.inLine(me.x, me.z, ang, range, 0.5 * a.area * (c.size ?? 1), (u) => w.hit(u, dmg, opt(a))); } else w.hit(t, dmg, opt(a));
     w.fx.push({ k: 'beam', x: m.x, z: m.z, x2, z2, dt: c.dt, w: 0.22 + a.heat * 0.25 * (c.ramp ? 1 : 0) + (c.pierce ? 0.12 * (c.size ?? 1) ** 1.5 : 0), slot: a.slot, t: 0.16 }); if (a.shots % 3 === 0) w.sfx('laser', me.x, me.z, 0.4);
   } return first;

@@ -65,6 +65,8 @@ function wearTex(m: GameMap) {
 }
 
 /* ── Ground shader ─────────────────────────────────────────── */
+/** st: which layer of rock shows on a slope. */
+const STRATA = 'float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7));';
 /* Each look starts from p (metres), big, mid, fine, gr (noise), road and rut (tracks), yard (near the base), steep, out (metres past the edge)
    and sets c (colour), K (gloss), metal and gl (glow). */
 const LOOK: Record<BiomeId, string> = {
@@ -77,13 +79,13 @@ const LOOK: Record<BiomeId, string> = {
     c=mix(c,cR*(.7+.4*gr),steep*.8);`,
   mesa: `c=mix(cA,cB,smoothstep(.32,.64,big*.6+mid*.4)); c*=.84+.3*mid; float ck=crack(p*.3+mid*.7), bare=smoothstep(.55,.4,big*.6+mid*.4); c*=mix(1.,.62+.38*smoothstep(0.,.07,ck),bare); c*=.92+.16*gr; float peb=crack(p*2.1); c=mix(c,cR*1.35,smoothstep(.5,.62,peb)*smoothstep(.5,.75,fine)*.5);
     float r1=smoothstep(.34,.62,road+(fine-.5)*.3); c=mix(c,vec3(.36,.19,.11)*(.85+.3*gr),r1*.6); c*=1.-.28*r1*smoothstep(.3,.0,abs(abs(rut)-.85)); c=mix(c,vec3(.40,.22,.13)*(.85+.3*gr),smoothstep(.74,.92,yard+(mid-.5)*.4)*.6);
-    float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7)); c=mix(c,mix(cR,vec3(.62,.33,.15),st)*(.8+.3*gr),steep);`,
+    ${STRATA} c=mix(c,mix(cR,vec3(.62,.33,.15),st)*(.8+.3*gr),steep);`,
   jungle: `c=mix(cA,cB,smoothstep(.38,.72,big*.55+mid*.45)); c*=.74+.45*mid; float lf=crack(p*1.7+mid); c=mix(c,vec3(.25,.2,.07),smoothstep(.42,.6,lf)*smoothstep(.45,.65,fine)*.6); c=mix(c,vec3(.17,.27,.09),smoothstep(.5,.78,fb(wp*.42+12.))*.55); c*=.85+.3*gr;
     float r1=smoothstep(.4,.66,road+(fine-.5)*.34); c=mix(c,vec3(.27,.23,.13)*(.8+.35*gr),r1*.75); c*=1.-.2*r1*smoothstep(.3,.0,abs(abs(rut)-.85)); c=mix(c,vec3(.30,.25,.15)*(.8+.35*gr),smoothstep(.74,.92,yard+(mid-.5)*.4)*.8);
     c=mix(c,mix(cR*.9,cA*1.2,smoothstep(.45,.6,mid))*(1.1+.5*gr),steep);`,
   tundra: `float rip=vn(vec3(p.x*.5+p.y*.22,0.,p.y*1.5-p.x*.6)); c=mix(cB,vec3(.93,.96,.98),smoothstep(.35,.7,rip)); c=mix(c,cA,smoothstep(.55,.72,big*.6+mid*.4)*.8); c=mix(c,vec3(.27,.31,.34)*(.8+.4*gr),smoothstep(.68,.74,fb(wp*.2+31.)+(fine-.5)*.1)*.7); c*=.95+.08*gr;
     float r1=smoothstep(.36,.6,road+(fine-.5)*.2); c=mix(c,vec3(.50,.58,.64),r1*.55); float tr=smoothstep(.36,.22,abs(abs(rut)-.9)); c*=1.-.34*r1*tr*(.6+.4*step(.5,fract((p.x+p.y)*1.6))); c=mix(c,vec3(.44,.50,.55)*(.85+.25*gr),smoothstep(.76,.93,yard+(mid-.5)*.3)*.65);
-    float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7)); c=mix(c,mix(cR,vec3(.55,.72,.82),st)*(.85+.2*gr),steep*.85); K=.15;`,
+    ${STRATA} c=mix(c,mix(cR,vec3(.55,.72,.82),st)*(.85+.2*gr),steep*.85); K=.15;`,
   foundry: `vec2 sl=abs(fract(p/6.)-.5)*6.; float seam=smoothstep(2.88,2.95,max(sl.x,sl.y)); float t=hh(floor(p/6.)+3.).x; c=mix(cA,cB,mid*.7+t*.3)*(.85+.4*t); c*=.88+.24*gr; c=mix(c,vec3(.035,.03,.028),smoothstep(.5,.72,fb(wp*.19+8.))*.6); c*=1.-seam*.6; float ck=crack(p*.4+mid); c*=.72+.28*smoothstep(0.,.05,ck); c=mix(c,vec3(.14,.075,.05),smoothstep(.58,.8,fb(wp*.5+40.))*.4);
     float r1=smoothstep(.52,.56,road); vec2 tp=fract(vec2(p.x+p.y,p.x-p.y)*1.1)-.5; float tread=smoothstep(.2,.12,abs(tp.x*tp.y)*8.); vec3 pl=vec3(.14,.13,.13)*(.85+.3*mid)*(1.+.3*tread); c=mix(c,pl,r1*.85); float ed=smoothstep(.06,.0,abs(road-.57)); c=mix(c,vec3(.55,.30,.04)*(.6+.5*fine),ed*step(.5,fract((p.x+p.y)*.6))*.8); metal=r1*.5; K=r1*.45;
     c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.9,1.,1.12),.5); c=mix(c,vec3(.13,.115,.11)*(1.+.8*gr),steep*.8); gl=smoothstep(.06,.0,crack(p*.21+mid*.8))*smoothstep(7.,13.,out1)*.8;`,
@@ -94,9 +96,9 @@ const LOOK: Record<BiomeId, string> = {
     float ln=smoothstep(.028,.02,abs(road-.55)); c=mix(c,vec3(.75,.50,.09),ln*(.55+.45*smoothstep(.3,.5,fine))); c=mix(c,c*1.25,smoothstep(.55,.56,road)*.6); float yl=smoothstep(.02,.012,abs(yard-.8)); c=mix(c,vec3(.7,.75,.8),yl*.8);
     float rim=smoothstep(-1.6,-1.55,out1)*step(out1,.05); c=mix(c,mix(vec3(.62,.38,.05),vec3(.03),step(.5,fract((p.x+p.y)*.35))),rim*(.6+.35*fine)); c=mix(c,vec3(.05,.06,.075),steep);`,
   glass: `float ck=crack(p*.32+mid*.35); float fc=hh(floor(p*.32)).x; c=mix(cA,cB,smoothstep(.3,.68,big*.55+mid*.45)); c*=.82+.32*mid; vec3 iri=.5+.5*cos(6.283*(vec3(.0,.33,.67)+big*1.6+mid*.6)); c=mix(c,iri*vec3(.62,.55,.8),.1); c=mix(vec3(dot(c,vec3(.35,.45,.2))),c,.78); c*=.8+.2*smoothstep(0.,.05,ck); c=mix(c,vec3(.74,.66,.92),smoothstep(.05,.0,ck)*.4); K=.35+.3*smoothstep(.4,.6,big); c*=.94+.1*gr;
-    float r1=smoothstep(.45,.62,road+(fine-.5)*.2); c=mix(c,vec3(.50,.45,.66),r1*.45); gl=smoothstep(.03,.0,abs(road-.72))*.14; float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7)); c=mix(c,mix(cR,cB*1.2,st)*(.85+.25*gr),steep);`,
+    float r1=smoothstep(.45,.62,road+(fine-.5)*.2); c=mix(c,vec3(.50,.45,.66),r1*.45); gl=smoothstep(.03,.0,abs(road-.72))*.14; ${STRATA} c=mix(c,mix(cR,cB*1.2,st)*(.85+.25*gr),steep);`,
   hollow: `float ck=crack(p*.26+mid*.9), ck2=crack(p*.95+4.); c=mix(cA,cB,smoothstep(.34,.68,big*.55+mid*.45)); c*=.78+.4*mid; c*=.7+.3*smoothstep(0.,.1,ck2); c=mix(c,vec3(.19,.12,.27),smoothstep(.5,.78,fb(wp*.4+20.))*.45); c*=.9+.2*gr; K=.25*smoothstep(.45,.65,big);
-    float r1=smoothstep(.45,.66,road+(fine-.5)*.3); c=mix(c,vec3(.20,.155,.29)*(.8+.4*gr),r1*.42); gl=smoothstep(.03,.0,ck)*smoothstep(.52,.64,big)*.16*(1.-r1); float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7)); c=mix(c,mix(cR,vec3(.20,.13,.36),st)*(.9+.5*gr),steep); gl+=smoothstep(.05,.0,ck)*smoothstep(4.,12.,out1)*.25;`,
+    float r1=smoothstep(.45,.66,road+(fine-.5)*.3); c=mix(c,vec3(.20,.155,.29)*(.8+.4*gr),r1*.42); gl=smoothstep(.03,.0,ck)*smoothstep(.52,.64,big)*.16*(1.-r1); ${STRATA} c=mix(c,mix(cR,vec3(.20,.13,.36),st)*(.9+.5*gr),steep); gl+=smoothstep(.05,.0,ck)*smoothstep(4.,12.,out1)*.25;`,
 };
 /** Overall brightness, so units stand out from the ground on every map. */
 const GAIN: Record<BiomeId, number> = { farm: 1.02, mesa: 0.86, jungle: 1.4, tundra: 0.66, foundry: 1.7, station: 1.25, glass: 0.92, hollow: 1.75 };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TAU } from '../core/util';
 
 /** Palette keys resolved when a model is built, so paint schemes recolor geometry directly. */
 export type Pal = Record<string, string>;
@@ -12,6 +13,8 @@ export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: 
 const col = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
 /** Threes with a fourth number, as graphics cards want numbers of two bytes. */
 const fours = (from: number[], last: number, by = 1) => { const to: number[] = []; for (let i = 0; i < from.length; i += 3) to.push(from[i] * by, from[i + 1] * by, from[i + 2] * by, last); return to; };
+/** Calls back for n points on a circle. */
+export const round = (n: number, f: (x: number, z: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + off; f(Math.cos(a), Math.sin(a), a, i); } };
 export class Geo {
   p: number[] = []; n: number[] = []; c: number[] = []; mt: number[] = []; an: number[] = [];
   spins: { geo: Geo; x: number; y: number; z: number; axis: 'x' | 'y' | 'z'; speed: number; kind: 'spin' | 'fire' }[] = [];

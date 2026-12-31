@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RNG, angDiff } from '../core/util';
 import { C, Decals, Particles, Strips } from './fx';
-import { Geo, hullMaterial } from './geo';
+import { Geo, hullMaterial, round } from './geo';
 import type { Gfx } from './gfx';
 import { MechView, type MechLook } from './mech';
 import { uTime } from './units';
@@ -27,7 +27,7 @@ export class HangarView {
     const s = this.scene; s.background = new THREE.Color('#0f0d0b'); s.fog = new THREE.Fog('#17120e', 16, 48); s.environmentIntensity = 0.62;
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), this.floor); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl); const far = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ color: '#2b2723', roughness: 0.9 })); far.rotation.x = -Math.PI / 2; far.position.y = -0.02; far.receiveShadow = true; s.add(far);
     const mat = hullMaterial(); const add = (g: Geo, sh = true) => { const m = new THREE.Mesh(g.build(), mat); m.castShadow = sh; m.receiveShadow = true; s.add(m); return m; };
-    const t = new Geo(); t.cyl(3.0, 2.85, 0.22, 0, 0.1, 0, '#3a3732', { seg: 40, m: [0.6, 0.5, 0] }).cyl(2.7, 2.7, 0.06, 0, 0.23, 0, '#57524a', { seg: 40, m: [0.25, 0.85, 0] }).ring(2.72, 0.05, 0, 0.22, 0, '#d99a1e', { axis: 'y', seg: 48 }); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; t.box(0.18, 0.04, 0.5, Math.sin(a) * 2.4, 0.27, Math.cos(a) * 2.4, '#7a7265', { ry: a, m: [0.25, 0.85, 0] }); } const tm = new THREE.Mesh(t.build(), mat); tm.receiveShadow = true; this.table.add(tm); s.add(this.table);
+    const t = new Geo(); t.cyl(3.0, 2.85, 0.22, 0, 0.1, 0, '#3a3732', { seg: 40, m: [0.6, 0.5, 0] }).cyl(2.7, 2.7, 0.06, 0, 0.23, 0, '#57524a', { seg: 40, m: [0.25, 0.85, 0] }).ring(2.72, 0.05, 0, 0.22, 0, '#d99a1e', { axis: 'y', seg: 48 }); round(16, (x, z, a) => t.box(0.18, 0.04, 0.5, z * 2.4, 0.27, x * 2.4, '#7a7265', { ry: a, m: [0.25, 0.85, 0] })); const tm = new THREE.Mesh(t.build(), mat); tm.receiveShadow = true; this.table.add(tm); s.add(this.table);
     // Walls, ribs and the bay door
     const w = new Geo(); for (let i = 0; i < 26; i++) { const x = -19.5 + i * 1.56; if (Math.abs(x) < 5.6) continue; w.box(1.4, 11, 0.4, x, 5.5, -11, i % 2 ? '#3d3a35' : '#36332f', { m: [0.4, 0.7, 0] }); } for (let i = 0; i < 12; i++) w.box(11.2, 0.62, 0.3, 0, 7.7 - i * 0.66 + 0.9, -11.05, i % 2 ? '#55483a' : '#4d4236', { m: [0.5, 0.6, 0] }); w.box(12.6, 0.8, 0.9, 0, 9.1, -10.8, '#d99a1e').box(0.8, 9.4, 0.9, -6, 4.7, -10.8, '#d99a1e').box(0.8, 9.4, 0.9, 6, 4.7, -10.8, '#d99a1e'); for (let i = 0; i < 9; i++) w.box(0.82, 0.42, 0.92, -6, 0.6 + i * 1.04, -10.79, '#1d1b19', { rz: 0 }).box(0.82, 0.42, 0.92, 6, 0.6 + i * 1.04, -10.79, '#1d1b19');
     for (const x of [-13, 13]) for (let i = 0; i < 14; i++) w.box(0.4, 11, 1.5, x, 5.5, -10 + i * 1.6, i % 2 ? '#34312c' : '#2e2b27', { m: [0.4, 0.7, 0] }); const up = new Geo(); for (const z of [-8, -2.5, 3]) { w.box(0.5, 9, 0.6, -7.6, 4.5, z, '#4f4a42', { m: [0.7, 0.5, 0] }).box(0.5, 9, 0.6, 7.6, 4.5, z, '#4f4a42', { m: [0.7, 0.5, 0] }); const o = z < -5 ? w : up; o.box(15.8, 0.6, 0.6, 0, 9, z, '#4f4a42', { m: [0.7, 0.5, 0] }); for (let i = 0; i < 10; i++) o.box(1.9, 0.1, 0.1, -7 + i * 1.55, 8.5, z, '#6a6358', { rz: i % 2 ? 0.55 : -0.55, m: [0.7, 0.5, 0] }); }
