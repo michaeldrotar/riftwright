@@ -108,7 +108,7 @@ export class Battle {
     if (this.done) return; this.done = true; const w = this.w;
     if (w.over === 'won') for (const d of w.drops) if (d.kind === 'mat' && d.v > 0) w.mats[d.mat!] = (w.mats[d.mat!] ?? 0) + d.v;
     const run = this.result(w.over === 'won'); runOver(run, this.quit ? 'abandoned' : run.won ? 'won' : 'lost', fielded(G.save!), w.draft.active);
-    G.settled = settle(G.save!, run); delete G.save!.run; persist(); battle = null; this.dispose(); go('result');
+    G.settled = settle(G.save!, run); delete G.save!.run; if (!persist()) return; battle = null; this.dispose(); go('result');
   }
   /** Kept in the save while the fight goes on, so closing the tab is not a way out of it. */
   private result(won: boolean): RunResult {
@@ -118,7 +118,9 @@ export class Battle {
   dispose() { this.done = true; for (const f of this.off) f(); this.v.dispose(); const o = document.getElementById('over') as HTMLCanvasElement; o.width = o.height = 1; input.setLayer('menu'); input.onAction = menuAction; }
 }
 export let battle: Battle | null = null;
-export function startBattle(map: string, threat: number) { battle?.dispose(); runStarted(G.save!, map, threat); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
+export function startBattle(map: string, threat: number) { if (!persist()) return; battle?.dispose(); runStarted(G.save!, map, threat); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
+/** Ends a battle without a result. */
+export function dropBattle() { battle?.dispose(); battle = null; }
 
 /* ───────── what is on screen ───────── */
 /** One notch for every level between the part's last reward and the next. */
