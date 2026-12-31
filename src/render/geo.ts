@@ -11,8 +11,9 @@ export const basePal: Pal = { s: '#8d9196', d: '#34363a', k: '#1a1a1c', w: '#d4d
 export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; open?: boolean; anY?: number; skew?: number }
 
 const col = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
-/** Threes with a fourth number, as graphics cards want numbers of two bytes. */
-const fours = (from: number[], last: number, by = 1) => { const to: number[] = []; for (let i = 0; i < from.length; i += 3) to.push(from[i] * by, from[i + 1] * by, from[i + 2] * by, last); return to; };
+/** What a list of threes says about some corners. Graphics cards want a fourth number beside numbers of two bytes. */
+const pick = (from: number[], corners: number[], last?: number, by = 1) => { const to: number[] = []; for (const i of corners) { to.push(from[i] * by, from[i + 1] * by, from[i + 2] * by); if (last !== undefined) to.push(last); } return to; };
+const near = (l: number[], a: number, b: number) => Math.abs(l[a] - l[b]) < 1e-5 && Math.abs(l[a + 1] - l[b + 1]) < 1e-5 && Math.abs(l[a + 2] - l[b + 2]) < 1e-5;
 /** Calls back for n points on a circle. */
 export const round = (n: number, f: (x: number, z: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + off; f(Math.cos(a), Math.sin(a), a, i); } };
 export class Geo {
@@ -59,7 +60,12 @@ export class Geo {
   seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r1: number, r2: number, k = 'a', o: Opt = {}) { const n = o.seg ?? 5; const d = new THREE.Vector3(bx - ax, by - ay, bz - az).normalize(); const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), v = new THREE.Vector3().crossVectors(d, u); const pts: THREE.Vector3[] = [], idx: number[] = []; for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = j ? r2 : r1; pts.push(new THREE.Vector3(j ? bx : ax, j ? by : ay, j ? bz : az).addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r)); } for (let i = 0; i < n; i++) { const q = (i + 1) % n; idx.push(i, q, n + q, i, n + q, n + i); } for (let i = 1; i < n - 1; i++) { idx.push(0, i + 1, i); idx.push(n, n + i, n + i + 1); } if (this.mir < 0) { /* mirrored copies flip winding; handled in tris */ } this.tris(pts, idx, k, o, 0, 0, 0); return this; }
   /** Row of rivets or bolts for scale. */
   bolts(n: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r = 0.03, k = 'w') { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; this.box(r * 2, r * 2, r * 2, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, k, { ch: r * 0.6 }); } return this; }
-  build(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Int16BufferAttribute(fours(this.n, 0, 32767), 4, true)); g.setAttribute('color', new THREE.Float16BufferAttribute(fours(this.c, 1), 4)); g.setAttribute('aMat', new THREE.Float16BufferAttribute(fours(this.mt, 0), 4)); if (this.an.some(Boolean)) g.setAttribute('aAnim', new THREE.Float32BufferAttribute(this.an, 3)); g.computeBoundingSphere(); return g; }
+  build(): THREE.BufferGeometry {
+    const { p, n, c, mt, an } = this, all: number[] = [], idx: number[] = [], g = new THREE.BufferGeometry();
+    // Triangles that lie flat together share corners. Those follow each other, so a look at the last few finds them.
+    for (let i = 0; i < p.length; i += 3) { let k = all.length - 1; const last = Math.max(0, k - 8); while (k >= last && !(near(p, all[k], i) && near(n, all[k], i) && near(c, all[k], i) && near(mt, all[k], i) && near(an, all[k], i))) k--; idx.push(k < last ? all.push(i) - 1 : k); }
+    g.setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pick(p, all), 3)); g.setAttribute('normal', new THREE.Int16BufferAttribute(pick(n, all, 0, 32767), 4, true)); g.setAttribute('color', new THREE.Float16BufferAttribute(pick(c, all, 1), 4)); g.setAttribute('aMat', new THREE.Float16BufferAttribute(pick(mt, all, 0), 4)); if (an.some(Boolean)) g.setAttribute('aAnim', new THREE.Float32BufferAttribute(pick(an, all), 3)); g.computeBoundingSphere(); return g;
+  }
   get empty() { return !this.p.length; }
 }
 
