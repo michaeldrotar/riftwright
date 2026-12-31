@@ -15,6 +15,7 @@ export class Overlay {
     const me = f.dt === 'player'; const key = f.crit || me ? '' : `${f.dt}${Math.round(f.x / 1.6)},${Math.round(f.z / 1.6)}`; if (key) { const o = this.nums.find((n) => n.key === key && n.t < 0.28); if (o) { o.v += f.v; o.text = fmt(o.v); o.pop = 1; o.s = this.size(o.v); return; } }
     if (this.nums.length > 90) this.nums.shift(); this.nums.push({ x: f.x, y: f.y + 0.6, z: f.z, t: 0, life: me ? 0.9 : f.crit ? 0.8 : 0.6, v: f.v, text: (f.dt === 'heal' ? '+' : me ? '−' : '') + fmt(Math.max(1, f.v)), c: me ? '#ff6a55' : f.crit ? '#fff2a8' : (DCOL[f.dt] ?? '#fff'), s: this.size(f.v) * (me ? 1.5 : f.crit ? 1.45 : 1), vx: (Math.random() - 0.5) * 1.6, pop: 1, key });
   }
+  clear() { this.nums.length = 0; }
   private size(v: number) { return 1 + clamp(Math.log10(1 + v) * 0.16, 0, 0.55); }
   text(x: number, z: number, text: string, c: string) { this.nums.push({ x, y: 3, z, t: 0, life: 0.9, v: 0, text, c, s: 1.35, vx: 0, pop: 1, key: '' }); }
   draw(dt: number, al: number) {

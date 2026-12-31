@@ -39,8 +39,10 @@ export class Battle {
     this.on<PointerEvent>(view, 'pointerdown', (e) => { if (this.paused) return; if (e.pointerType === 'mouse') { if (e.button === 0) { this.cursor = { x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } else if (e.button === 2) this.act('ab0'); } else if (!this.stick) { this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, kx: 0, ky: 0 }; view.setPointerCapture(e.pointerId); } });
     this.on<PointerEvent>(view, 'pointermove', (e) => { if (this.cursor && e.pointerType === 'mouse') { this.cursor.x = e.clientX; this.cursor.y = e.clientY; } const s = this.stick; if (!s || s.id !== e.pointerId) return; let x = e.clientX - s.x, y = e.clientY - s.y; const l = Math.hypot(x, y), R = 52; if (l > R) { s.x += x - (x / l) * R; s.y += y - (y / l) * R; x *= R / l; y *= R / l; } s.kx = x; s.ky = y; const m = Math.min(1, l / R), k = m < 0.18 ? 0 : 1 / R; input.touch.x = x * k; input.touch.z = y * k; });
     const end = (e: PointerEvent) => { if (e.pointerType === 'mouse') { this.cursor = null; input.mouse = null; } if (this.stick?.id === e.pointerId) { this.stick = null; input.touch.x = input.touch.z = 0; } }; this.on(view, 'pointerup', end); this.on(view, 'pointercancel', end);
-    this.on(window, 'blur', () => this.pause()); this.on(window, 'pagehide', () => { if (!this.done) this.keep(); }, { capture: true }); this.on<BeforeUnloadEvent>(window, 'beforeunload', (e) => e.preventDefault()); this.on(document, 'visibilitychange', () => { if (document.hidden) this.pause(); }); this.on(window, 'gamepaddisconnected', () => { if (input.device === 'pad') this.pause(); });
+    this.on(window, 'blur', this.leave); this.on(window, 'pagehide', () => { if (!this.done) this.keep(); }, { capture: true }); this.on<BeforeUnloadEvent>(window, 'beforeunload', (e) => e.preventDefault()); this.on(document, 'visibilitychange', () => { if (document.hidden) this.leave(); }); this.on(window, 'gamepaddisconnected', () => { if (input.device === 'pad') this.pause(); });
   }
+  /** The fight goes on without the player, except on phones and tablets, which stop the page. */
+  private leave = () => { this.stick = null; this.cursor = null; input.clear(); if (matchMedia('(pointer: coarse)').matches) this.pause(); };
   private keep() { G.save!.run = structuredClone(this.result(false)); persist(); this.keepT = 10; }
   act = (a: Action) => {
     const p = this.press, i = AB_KEYS.indexOf(a); if (this.w.over) { if ((i >= 0 || a === 'pause') && this.w.endT > 1.5) this.finish(); return; } if (i >= 0) { p.ab[i] = true; this.nudge(i); } else if (a === 'pick0' || a === 'pick1' || a === 'pick2') p.pick = +a[4]; else if (a === 'reroll') p.reroll = true; else if (a === 'map' || (a === 'pause' && this.big && input.device === 'keys')) { this.big = !this.big; click(); refresh(); } else if (a === 'pause') this.pause();
@@ -69,8 +71,15 @@ export class Battle {
   frame(dt: number) {
     const w = this.w; if (this.done) return; this.v.shakeAmt = G.settings.reduced ? 0 : G.settings.shake; if (this.paused) { this.v.update(0, this.acc / DT); this.readouts(0); return; }
     if (this.cursor) { this.v.ground(this.cursor.x, this.cursor.y, this.gp); const x = this.gp.x - w.me.x, z = this.gp.z - w.me.z, l = Math.hypot(x, z); input.mouse = l < 0.7 ? { x: 0, z: 0 } : { x: x / Math.max(2.2, l), z: z / Math.max(2.2, l) }; }
-    this.acc = Math.min(this.acc + dt, DT * 5); const p = this.press, mv = { x: 0, z: 0 }; input.move(mv); while (this.acc >= DT) { this.acc -= DT; p.mx = mv.x; p.mz = mv.z; w.step(p); p.ab.fill(false); p.pick = -1; p.reroll = false; }
-    this.v.update(dt, this.acc / DT); audio.intensity = clamp(w.alive / 170 + (w.dir.surge > 0 ? 0.3 : 0) + (w.dir.quest ? 0.15 : 0), 0.15, 1); this.speak(dt); this.readouts(dt); if ((this.keepT -= dt) <= 0) this.keep(); if (w.over && w.endT > (w.over === 'won' ? 5.2 : 3.4)) this.finish();
+    this.step(Math.min(dt, DT * 5 - this.acc)); this.v.update(dt, this.acc / DT); this.readouts(dt); this.follow(dt);
+  }
+  /** Instead of frame while the page is hidden. */
+  skip(dt: number) { if (this.done || this.paused) return; this.step(dt); this.v.skip(dt); this.over.clear(); this.follow(dt); }
+  private step(dt: number) {
+    const w = this.w, p = this.press, mv = { x: 0, z: 0 }; this.acc += dt; input.move(mv); while (this.acc >= DT) { this.acc -= DT; p.mx = mv.x; p.mz = mv.z; w.step(p); p.ab.fill(false); p.pick = -1; p.reroll = false; }
+  }
+  private follow(dt: number) {
+    const w = this.w; audio.intensity = clamp(w.alive / 170 + (w.dir.surge > 0 ? 0.3 : 0) + (w.dir.quest ? 0.15 : 0), 0.15, 1); this.speak(dt); if ((this.keepT -= dt) <= 0) this.keep(); if (w.over && w.endT > (w.over === 'won' ? 5.2 : 3.4)) this.finish();
   }
   private speak(dt: number) {
     if (this.banner && (this.banner.t -= dt) <= 0) { this.banner = null; refresh(); } if ((this.lineT -= dt) <= 0) { const n = this.lines.shift(); if (n) { this.line = n; this.lineT = 2.6 + n.text.length * 0.045; audio.play('comm', 0.7); refresh(); } else if (this.line) { this.line = null; refresh(); } }

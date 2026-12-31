@@ -54,6 +54,11 @@ it('moves the menu with a controller, but not in the direction held while pausin
   pad.axes[1] = 0; wait(50); pad.axes[1] = 1; wait(50); expect(did).toEqual(['pause', 'down']); wait(1000); expect(did.length).toBeGreaterThan(5);
   pad.axes[1] = 0; wait(50); did = []; buttons[15].pressed = buttons[0].pressed = true; wait(50); expect(did).toEqual(['ok', 'right']);
 });
+it('leaves a controller alone while it is used in another window', () => {
+  const at = { x: 0, z: 0 }, focus = vi.spyOn(document, 'hasFocus'); input.setLayer('battle'); for (const b of pad.buttons) b.pressed = false; pad.axes[1] = 1; focus.mockReturnValue(true); wait(50); input.move(at); expect(at.z).toBe(1);
+  focus.mockReturnValue(false); did = []; pad.buttons[9].pressed = true; wait(50); input.move(at); expect(at.z).toBe(0); expect(did).toEqual([]);
+  focus.mockRestore(); pad.axes[1] = 0; pad.buttons[9].pressed = false; wait(50);
+});
 it('opens and closes the settings on the title screen with Start and Esc, but not with B', async () => {
   const hold = async (i: number) => { pad.buttons[i].pressed = true; wait(50); pad.buttons[i].pressed = false; wait(50); await shown(); }, shown = () => new Promise((r) => setTimeout(r, 60)), open = () => !!document.querySelector('.settings');
   input.setLayer('menu'); input.onAction = menuAction; for (const b of pad.buttons) b.pressed = false; pad.axes[1] = 0; wait(50); document.body.innerHTML = ''; go('title'); render(h(App, {}), document.body); await shown();

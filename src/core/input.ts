@@ -51,11 +51,11 @@ class Input {
     document.documentElement.dataset.device = this.device;
   }
   use(d: Device) { if (d === this.device) return; this.device = d; document.documentElement.dataset.device = d; this.onDevice(); }
-  clear() { this.down.clear(); this.mouse = null; this.touch.x = this.touch.z = 0; }
+  clear() { this.down.clear(); this.mouse = null; this.touch.x = this.touch.z = this.stick.x = this.stick.z = 0; }
   setLayer(l: Layer) { this.layer = l; this.clear(); if (l === 'menu') this.pads.settle(); }
-  /** Once a frame. Browsers only report gamepads when asked. */
+  /** Once a frame. Browsers only report gamepads when asked, and also while the player uses one in another window. */
   poll(now: number) {
-    const p = this.pads.read(now), layer = this.layer; if (!p) { this.stick.x = this.stick.z = 0; return; }
+    const p = this.pads.read(now), layer = this.layer; if (!p || !document.hasFocus()) { this.stick.x = this.stick.z = 0; return; }
     let { x, y: z } = p; const m = Math.hypot(x, z), dead = 0.2; if (m < dead) x = z = 0; else { const k = Math.min(1, (m - dead) / (0.92 - dead)) / m; x *= k; z *= k; } if (p.acts || m >= 0.35) this.use('pad'); this.stick.x = x; this.stick.z = z;
     if (p.gamepad.id !== this.kind) { this.kind = p.gamepad.id; this.onDevice(); } const { confirm, back } = buttonsOf(this.kind);
     p.pressed.forEach((on, i) => { const a = on && ((this.layer === 'menu' && (i === confirm ? 'ok' : i === back && 'back')) || PAD[this.layer][i]); if (a) this.onAction(a); }); if (p.moved && layer === 'menu' && this.layer === 'menu') this.onAction(p.moved);
@@ -69,6 +69,6 @@ class Input {
     if (device === 'touch') return ''; if (device !== 'pad') return GLYPH.keys[a] ?? '';
     const { confirm, back } = buttonsOf(this.kind), at = a === 'ok' ? confirm : a === 'back' ? back : NAMED[a]; return at === undefined ? (GLYPH.pad[a] ?? '') : lookOf(this.kind)[at].name;
   }
-  rumble(strong: number, ms: number) { if (this.device !== 'pad') return; for (const g of navigator.getGamepads?.() ?? []) void g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 }).catch(() => { }); }
+  rumble(strong: number, ms: number) { if (this.device !== 'pad' || !document.hasFocus()) return; for (const g of navigator.getGamepads?.() ?? []) void g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 }).catch(() => { }); }
 }
 export const input = new Input();

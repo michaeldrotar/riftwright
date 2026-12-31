@@ -29,6 +29,7 @@ Menus work with a stick or D-pad, arrow keys, mouse or touch. On a Nintendo cont
 - Quests start at 2, 5, 10 and 15 minutes. The boss arrives at 20.
 - Each front has three bosses. The one from its story comes until it is beaten, then any of them but the last. Aliens keep coming during the fight, and a boss can only lose so much hull each second.
 - The run ends when the boss dies or the mech goes down.
+- The fight goes on while you use another window or tab. Leaving the game on a phone or tablet pauses it.
 - Every upgrade is one level. Its rarity sets how much it gives.
 - A part's 8th level also offers a major upgrade that changes how it works. Workshop training adds more at levels 16 and 24. Once a part holds all it can, every 4th level offers a smaller tuning instead.
 - Quests reward a power for the whole mech.
