@@ -8,6 +8,7 @@ import { STARTERS, newSave } from '../src/game/workshop';
 import type { Battle } from '../src/ui/battle';
 import { G, go, refresh, setSettings } from '../src/ui/state';
 import { goStation } from '../src/ui/home';
+import { startOnline } from '../src/ui/online';
 
 /* Runs the whole game on a graphics card that only counts what it is told to draw. The counts are the same every time.
    Raise a limit only for something players can see. */
@@ -61,6 +62,11 @@ it('draws about 60 pictures a second, or as many as the settings say', async () 
   setSettings({ backgroundLimit: true }); await pass(0.1); expect(await pictures(125)).toBeCloseTo(30, -1); focused = true; expect(await pictures(125)).toBeCloseTo(62, -1);
   setSettings({ full: true }); await pass(0.1); expect(await pictures(125)).toBe(125);
 });
+it('sends the workshop to the account as soon as a run is over', async () => {
+  const sent: (number | undefined)[] = [], runs = () => JSON.parse(localStorage.getItem('riftwright:slot1')!).count.runs; let tell = (_: { signedIn: boolean; status: null }) => { };
+  await startOnline(async () => ({ available: true, ACCOUNT_PAGE: '', openAccount: (_, f) => { tell = f; return { usedBefore: () => true, signIn: async () => { }, check: async () => { sent.push(runs()); } }; } })); tell({ signedIn: true, status: null });
+  G.startBattle('farm', 1); await pass(0.1); expect(sent).toEqual([]); battle().abandon(); expect(sent).toEqual([1]); tell({ signedIn: false, status: null });
+}, 60_000);
 it('ends a battle when another tab has changed its workshop', async () => {
   storeSave(G.save!); G.startBattle('farm', 1); await pass(0.5); const newer = JSON.stringify({ ...G.save, run: undefined, valor: 500 }); localStorage.setItem('riftwright:slot1', newer); dispatchEvent(new Event('pagehide')); await pass(0.1);
   expect([battle(), G.screen, G.save]).toEqual([null, 'title', null]); expect(localStorage.getItem('riftwright:slot1')).toBe(newer); expect(document.body.textContent).toContain('The run in this tab has ended');

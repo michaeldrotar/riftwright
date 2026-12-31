@@ -20,6 +20,7 @@ import { fielded, runOver, runStarted } from './counts';
 import { AB_KEYS, AbilityInfo, Btn, Icon, Key, conditionText, count } from './kit';
 import { Minimap, QUEST_ICON } from './minimap';
 import { menuAction, useBack, useFirstFocus } from './nav';
+import { online } from './online';
 import { Overlay } from './overlay';
 import { G, click, go, modal, persist, refresh, setSettings } from './state';
 import { SettingsBox } from './title';
@@ -108,7 +109,7 @@ export class Battle {
     if (this.done) return; this.done = true; const w = this.w;
     if (w.over === 'won') for (const d of w.drops) if (d.kind === 'mat' && d.v > 0) w.mats[d.mat!] = (w.mats[d.mat!] ?? 0) + d.v;
     const run = this.result(w.over === 'won'); runOver(run, this.quit ? 'abandoned' : run.won ? 'won' : 'lost', fielded(G.save!), w.draft.active);
-    G.settled = settle(G.save!, run); delete G.save!.run; if (!persist()) return; battle = null; this.dispose(); go('result');
+    G.settled = settle(G.save!, run); delete G.save!.run; if (!persist()) return; online.changed(); battle = null; this.dispose(); go('result');
   }
   /** Kept in the save while the fight goes on, so closing the tab is not a way out of it. */
   private result(won: boolean): RunResult {
