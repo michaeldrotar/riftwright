@@ -18,7 +18,7 @@ type Clash = { here: string; online: string; savedAt: number };
 export type Shared = { available: boolean; ACCOUNT_PAGE: string; openAccount(game: object, onChange: (s: { signedIn: boolean; status: Status }) => void): Account };
 
 let account: Account | null = null, page = '', later = false;
-export const online = { signedIn: false, status: null as Status, failed: false, /** Sends a change made on the title screen. */ changed: () => { if (online.signedIn) account?.check(); },
+export const online = { signedIn: false, status: null as Status, failed: false, /** Sends a change now, because it matters too much to wait for the script's timer. */ changed: () => { if (online.signedIn) account?.check(); },
   /** Empties a damaged slot, so that the account's copy comes back. Without the script's note about the slot, that doesn't count as erasing it. */
   recover: (slot: number) => { if (!setAside(slot)) return; try { const notes = JSON.parse(localStorage.getItem(NOTES)!); delete notes.saves[slot]; localStorage.setItem(NOTES, JSON.stringify(notes)); } catch { /* No account was used here. */ } refresh(); online.changed(); } };
 const idle = () => G.screen === 'title' && !G.modal;
