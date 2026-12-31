@@ -5,7 +5,7 @@ import { encode, loadSave, storeSave } from '../src/core/save';
 import { STARTERS, newSave } from '../src/game/workshop';
 import { App } from '../src/ui/app';
 import { startOnline, type Shared } from '../src/ui/online';
-import { G, go } from '../src/ui/state';
+import { G, go, refresh } from '../src/ui/state';
 
 vi.mock('../src/audio/audio', () => ({ audio: { play: () => { }, apply: () => { }, vol: {}, mood: '' } }));
 vi.mock('../src/ui/home', () => ({ Home: () => <p>Workshop</p>, goStation: () => { } }));
@@ -29,6 +29,18 @@ it('gives and takes workshops as they are stored', async () => {
   expect(game.write('2', saved)).toBe(true); expect(loadSave(2)).toMatchObject({ callsign: 'Ada', slot: 2 }); await wait(); expect(text()).toContain('Ada');
   expect(game.write('2', 'nonsense')).toBe(false); expect(loadSave(2)!.callsign).toBe('Ada'); expect(game.write('2', null)).toBe(true); expect(game.read('2')).toBeNull();
   localStorage.setItem('riftwright:slot3', 'damaged'); expect(game.read('3')).toBeUndefined();
+});
+
+it('shows a damaged workshop as damaged, and gets the online one without erasing it', async () => {
+  localStorage.setItem('riftwright:slot1', 'damaged'); localStorage.setItem('stay-put-account', JSON.stringify({ user: 'ada', saves: { 1: { revision: 4 }, 2: { revision: 7 } } })); refresh(); await wait();
+  expect(text()).toContain('Damaged workshop'); expect(document.querySelectorAll('.sv.none').length).toBe(2);
+  tell({ signedIn: true, status: 'unreadable' }); await wait(); check.mockClear(); await press('Get online copy');
+  expect(game.read('1')).toBeNull(); expect(JSON.parse(localStorage.getItem('stay-put-account')!)).toEqual({ user: 'ada', saves: { 2: { revision: 7 } } }); expect(check).toHaveBeenCalled(); expect(localStorage.getItem('riftwright:slot1:damaged')).toBe('damaged');
+});
+
+it('leaves a workshop from a newer version of the game alone, even beside an older copy', async () => {
+  const s = workshop('Ada'), newer = JSON.stringify({ ...s, v: 99 }); localStorage.setItem('riftwright:slot1', newer); localStorage.setItem('riftwright:slot1:bak', encode(s)); refresh(); await wait();
+  expect(text()).toContain('newer version of the game'); expect(game.read('1')).toBeUndefined(); expect(loadSave(1)).toBeNull(); expect(localStorage.getItem('riftwright:slot1')).toBe(newer);
 });
 
 it('doesn’t count time spent looking as progress', () => {
