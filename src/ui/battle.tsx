@@ -119,7 +119,7 @@ export class Battle {
   dispose() { this.done = true; for (const f of this.off) f(); this.v.dispose(); const o = document.getElementById('over') as HTMLCanvasElement; o.width = o.height = 1; input.setLayer('menu'); input.onAction = menuAction; }
 }
 export let battle: Battle | null = null;
-export function startBattle(map: string, threat: number) { if (!persist()) return; battle?.dispose(); runStarted(G.save!, map, threat); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
+export function startBattle(map: string, threat: number) { if (!persist()) return; battle?.dispose(); runStarted(G.save!, map, threat); G.hangar.close(); G.thumbs.rest(); battle = new Battle(map, threat); audio.play('launch'); go('battle'); }
 /** Ends a battle without a result. */
 export function dropBattle() { battle?.dispose(); battle = null; }
 

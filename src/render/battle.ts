@@ -9,7 +9,7 @@ import { RITE } from '../sim/quests';
 import { BRACE, FAILING, type World } from '../sim/world';
 import { C, DCOL, Decals, Particles, SH, Strips, dcol } from './fx';
 import { Geo } from './geo';
-import { shadowMap, type Gfx } from './gfx';
+import type { Gfx } from './gfx';
 import { MechView, lookOf } from './mech';
 import { prop } from './props';
 import { Scenery } from './scenery';
@@ -33,7 +33,7 @@ export class BattleView {
   sun: THREE.DirectionalLight; private lights: { l: THREE.PointLight; t: number; d: number; i: number }[] = []; private mat = creatureMaterial(0.35); private small = new Map<string, Batch>(); private chunkB: Batch; private blade: Batch; private gem: Batch; private fog: THREE.Fog; private env: THREE.Texture; private sunSpan = 0; private hurtFx = 0; private firing = 0; private amb = 0; private size: number; private pal; private dusk = false;
   constructor(public w: World, public gfx: Gfx) {
     const pal = (this.pal = BIOMES[w.def.biome].pal), s = this.scene, id = w.def.biome, hi = gfx.quality === 'high'; s.background = new THREE.Color(pal.fog).multiplyScalar(0.7); s.fog = this.fog = new THREE.Fog(new THREE.Color(pal.fog).multiplyScalar(0.85)); this.env = gfx.env(pal.sky, pal.ground, pal.sun); s.environment = this.env; s.environmentIntensity = DARK.has(id) ? 0.75 : 0.42;
-    s.add(new THREE.HemisphereLight(pal.sky, pal.ground, 0.55)); this.sun = new THREE.DirectionalLight(pal.sun, DARK.has(id) ? 2.5 : 2.7); this.sun.castShadow = true; shadowMap(this.sun.shadow, hi ? 3072 : 1536); this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 3; s.add(this.sun, this.sun.target);
+    s.add(new THREE.HemisphereLight(pal.sky, pal.ground, 0.55)); this.sun = new THREE.DirectionalLight(pal.sun, DARK.has(id) ? 2.5 : 2.7); this.sun.castShadow = true; gfx.shadow(this.sun.shadow, hi ? 3072 : 1536); this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 3; s.add(this.sun, this.sun.target);
     this.scenery = new Scenery(w.map, gfx.quality !== 'low'); s.add(this.scenery.group, this.units.group, this.parts.mesh, this.dec.mesh, this.strips.mesh); this.parts.density = hi ? 1 : gfx.quality === 'medium' ? 0.7 : 0.4;
     this.mech = new MechView(lookOf(w.mech)); s.add(this.mech.root); this.size = this.mech.scale; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#fff', 0, 22, 1.6); s.add(l); this.lights.push({ l, t: 1, d: 1, i: 0 }); }
     const batch = (g: Geo, cap: number, shadow = false) => { const b = new Batch(g.build(), cap, this.mat); b.mesh.castShadow = shadow; s.add(b.mesh); return b; };
