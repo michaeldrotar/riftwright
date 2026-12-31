@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { decode, eraseSave, slotText, storeSave } from '../core/save';
+import { decode, eraseSave, setAside, slotText, storeSave } from '../core/save';
 import { G, click, go, modal, refresh, useG } from './state';
 import { Btn } from './kit';
 import { checkOpen } from './tabs';
@@ -9,13 +9,18 @@ import { progress } from './title';
    studio's shared script does the rest: https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account */
 const SCRIPT = import.meta.env.VITE_ACCOUNT ?? 'https://www.stayputgames.com/account/account.js';
 
+/** Where that script notes what the account holds. */
+const NOTES = 'stay-put-account';
+
 type Status = 'saving' | 'saved' | 'offline' | 'waiting' | 'outdated' | 'unreadable' | null;
 type Account = { usedBefore(): boolean; signIn(): Promise<void>; check(): Promise<void> };
 type Clash = { here: string; online: string; savedAt: number };
 export type Shared = { available: boolean; ACCOUNT_PAGE: string; openAccount(game: object, onChange: (s: { signedIn: boolean; status: Status }) => void): Account };
 
 let account: Account | null = null, page = '', later = false;
-export const online = { signedIn: false, status: null as Status, failed: false, /** Sends a change made on the title screen. */ changed: () => { if (online.signedIn) account?.check(); } };
+export const online = { signedIn: false, status: null as Status, failed: false, /** Sends a change made on the title screen. */ changed: () => { if (online.signedIn) account?.check(); },
+  /** Empties a damaged slot, so that the account's copy comes back. Without the script's note about the slot, that doesn't count as erasing it. */
+  recover: (slot: number) => { if (!setAside(slot)) return; try { const notes = JSON.parse(localStorage.getItem(NOTES)!); delete notes.saves[slot]; localStorage.setItem(NOTES, JSON.stringify(notes)); } catch { /* No account was used here. */ } refresh(); online.changed(); } };
 const idle = () => G.screen === 'title' && !G.modal;
 
 export async function startOnline(load: () => Promise<Shared> = () => import(/* @vite-ignore */ SCRIPT)) {

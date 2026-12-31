@@ -21,11 +21,17 @@ export function decode(t: string): Save | null { try { const s = JSON.parse(t); 
 const held = new WeakMap<Save, string | null>();
 /** The previous good copy is kept, so an interrupted write never costs a workshop. */
 export const storeSave = (s: Save) => { const k = `slot${s.slot}`, prev = read(k), text = encode(s); const ok = write(k, text); if (ok) { held.set(s, text); if (prev) write(k + ':bak', prev); } return ok; };
-export const loadSave = (slot: number): Save | null => { const text = read(`slot${slot}`), s = decode(text ?? '') ?? decode(read(`slot${slot}:bak`) ?? ''); if (s) held.set(s, text); return s; };
+/** Stored by a newer version of the game than this one. */
+const newer = (t: string | null) => { try { return JSON.parse(t!).v > SAVE_VERSION; } catch { return false; } };
+export const loadSave = (slot: number): Save | null => { const text = read(`slot${slot}`), s = newer(text) ? null : decode(text ?? '') ?? decode(read(`slot${slot}:bak`) ?? ''); if (s) held.set(s, text); return s; };
 /** Whether something else, such as another tab, has changed the slot since. Storing this workshop would undo that. */
 export const outdated = (s: Save) => held.has(s) && held.get(s) !== read(`slot${s.slot}`);
 /** A slot just as it is stored: null when it is empty, undefined when this version of the game can't read it. */
-export const slotText = (slot: number): string | null | undefined => { const both = [read(`slot${slot}`), read(`slot${slot}:bak`)]; return both.find((t) => t && decode(t)) ?? (both.some(Boolean) ? undefined : null); };
+export const slotText = (slot: number): string | null | undefined => { const both = [read(`slot${slot}`), read(`slot${slot}:bak`)]; return newer(both[0]) ? undefined : both.find((t) => t && decode(t)) ?? (both.some(Boolean) ? undefined : null); };
+/** Why a slot that isn't empty can't be opened. */
+export const trouble = (slot: number) => slotText(slot) !== undefined ? null : [read(`slot${slot}`), read(`slot${slot}:bak`)].some(newer) ? 'newer' : 'damaged';
+/** Empties a damaged slot. What was in it is kept under another key. */
+export const setAside = (slot: number) => { const ok = write(`slot${slot}:damaged`, read(`slot${slot}`) ?? read(`slot${slot}:bak`) ?? ''); if (ok) eraseSave(slot); return ok; };
 export const eraseSave = (slot: number) => { try { localStorage.removeItem(`${KEY}:slot${slot}`); localStorage.removeItem(`${KEY}:slot${slot}:bak`); } catch { /* storage unavailable */ } };
 export const exportCode = (s: Save) => 'RW1.' + btoa(unescape(encodeURIComponent(encode(s))));
 export const importCode = (t: string): Save | null => { try { const b = t.trim(); return b.startsWith('RW1.') ? decode(decodeURIComponent(escape(atob(b.slice(4))))) : null; } catch { return null; } };
