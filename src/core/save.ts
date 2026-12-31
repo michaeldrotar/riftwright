@@ -17,9 +17,13 @@ function refund(s: Save): Save { for (const id in s.skills) { const r = RETIRED[
 function update(s: Save): Save { if (s.v === 2) for (const t in s.mastery) s.mastery[t as keyof Save['mastery']] *= 4; s.v = SAVE_VERSION; return refund(s); }
 export const encode = (s: Save) => JSON.stringify(s);
 export function decode(t: string): Save | null { try { const s = JSON.parse(t); if (!s || typeof s !== 'object' || !Array.isArray(s.mechs) || !s.mechs.length || !s.mats || !Array.isArray(s.inv)) return null; return s.v === SAVE_VERSION || s.v === 2 ? update(s as Save) : s.v < 2 ? migrate(s) : null; } catch { return null; } }
+/** What a workshop's slot held when this tab last read or stored it. */
+const held = new WeakMap<Save, string | null>();
 /** The previous good copy is kept, so an interrupted write never costs a workshop. */
-export const storeSave = (s: Save) => { const k = `slot${s.slot}`, prev = read(k); const ok = write(k, encode(s)); if (ok && prev) write(k + ':bak', prev); return ok; };
-export const loadSave = (slot: number): Save | null => decode(read(`slot${slot}`) ?? '') ?? decode(read(`slot${slot}:bak`) ?? '');
+export const storeSave = (s: Save) => { const k = `slot${s.slot}`, prev = read(k), text = encode(s); const ok = write(k, text); if (ok) { held.set(s, text); if (prev) write(k + ':bak', prev); } return ok; };
+export const loadSave = (slot: number): Save | null => { const text = read(`slot${slot}`), s = decode(text ?? '') ?? decode(read(`slot${slot}:bak`) ?? ''); if (s) held.set(s, text); return s; };
+/** Whether something else, such as another tab, has changed the slot since. Storing this workshop would undo that. */
+export const outdated = (s: Save) => held.has(s) && held.get(s) !== read(`slot${s.slot}`);
 /** A slot just as it is stored: null when it is empty, undefined when this version of the game can't read it. */
 export const slotText = (slot: number): string | null | undefined => { const both = [read(`slot${slot}`), read(`slot${slot}:bak`)]; return both.find((t) => t && decode(t)) ?? (both.some(Boolean) ? undefined : null); };
 export const eraseSave = (slot: number) => { try { localStorage.removeItem(`${KEY}:slot${slot}`); localStorage.removeItem(`${KEY}:slot${slot}:bak`); } catch { /* storage unavailable */ } };

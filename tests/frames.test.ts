@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { audio } from '../src/audio/audio';
 import { RNG } from '../src/core/util';
-import { DEFAULTS } from '../src/core/save';
+import { DEFAULTS, storeSave } from '../src/core/save';
 import { PART_LIST } from '../src/data/parts';
 import { STARTERS, newSave } from '../src/game/workshop';
 import type { Battle } from '../src/ui/battle';
@@ -61,6 +61,10 @@ it('draws about 60 pictures a second, or as many as the settings say', async () 
   setSettings({ backgroundLimit: true }); await pass(0.1); expect(await pictures(125)).toBeCloseTo(30, -1); focused = true; expect(await pictures(125)).toBeCloseTo(62, -1);
   setSettings({ full: true }); await pass(0.1); expect(await pictures(125)).toBe(125);
 });
+it('ends a battle when another tab has changed its workshop', async () => {
+  storeSave(G.save!); G.startBattle('farm', 1); await pass(0.5); const newer = JSON.stringify({ ...G.save, run: undefined, valor: 500 }); localStorage.setItem('riftwright:slot1', newer); dispatchEvent(new Event('pagehide')); await pass(0.1);
+  expect([battle(), G.screen, G.save]).toEqual([null, 'title', null]); expect(localStorage.getItem('riftwright:slot1')).toBe(newer); expect(document.body.textContent).toContain('The run in this tab has ended');
+}, 60_000);
 it('makes the pictures of parts as fast on a fast screen as the screen is', async () => {
   go('title'); const keys = PART_LIST.filter((p) => p.slot === 'arm').slice(0, 20).map((p) => `arm:${p.id}`); for (const k of keys) G.thumbs.get(k);
   await pass(0.2, 125); expect(keys.filter((k) => !G.thumbs.get(k))).toEqual([]);

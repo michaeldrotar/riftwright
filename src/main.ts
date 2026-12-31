@@ -25,11 +25,12 @@ import { countLeaving } from './ui/counts';
 import { menuAction } from './ui/nav';
 import { startOnline } from './ui/online';
 import { G, applySettings, persist, refresh, setSettings } from './ui/state';
+import { watchTabs } from './ui/tabs';
 
 const view = document.getElementById('view') as HTMLCanvasElement;
 async function boot() {
   await Promise.all(["800 40px 'Big Shoulders Stencil Variable'", "500 16px 'Barlow'", "600 16px 'Barlow Condensed'"].map((f) => document.fonts.load(f))).catch(() => { });
-  G.gfx = new Gfx(view); G.hangar = new HangarView(G.gfx); G.thumbs = new Thumbs(G.gfx); G.startBattle = startBattle; let queued = false; G.thumbs.onReady = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; refresh(); }, 60); };
+  G.gfx = new Gfx(view); G.hangar = new HangarView(G.gfx); G.thumbs = new Thumbs(G.gfx); G.startBattle = startBattle; watchTabs(); let queued = false; G.thumbs.onReady = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; refresh(); }, 60); };
   applySettings(); addEventListener('resize', applySettings); audio.mood = 'title'; input.start(); input.onAction = menuAction; input.onDevice = refresh; input.onMute = () => setSettings({ muted: !G.settings.muted }); render(h(App, {}), document.getElementById('ui')!);
   for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => audio.unlock(), { capture: true });
   // Turning the mech on its table

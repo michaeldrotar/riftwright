@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { audio, type Mood } from '../audio/audio';
-import { loadSettings, storeSave, storeSettings, type Settings } from '../core/save';
+import { loadSettings, outdated, storeSave, storeSettings, type Settings } from '../core/save';
 import type { Save, Settlement } from '../game/model';
 import type { Gfx } from '../render/gfx';
 import type { HangarView } from '../render/hangar';
@@ -12,13 +12,14 @@ export type Screen = 'title' | 'new' | 'home' | 'battle' | 'result';
 /** Everything the interface needs to know that is not part of a save. */
 export const G = {
   save: null as Save | null, settings: loadSettings() as Settings, screen: 'title' as Screen, station: 'deploy' as Station, gfx: null as unknown as Gfx, hangar: null as unknown as HangarView, thumbs: null as unknown as Thumbs,
-  /** What the last run brought home. */ settled: null as Settlement | null, modal: null as null | (() => ComponentChildren), slot: null as string | null, preview: null as null | { chassis?: string; slot?: string; def?: string }, startBattle: (() => { }) as (map: string, threat: number) => void, saveWarn: false,
+  /** What the last run brought home. */ settled: null as Settlement | null, modal: null as null | (() => ComponentChildren), slot: null as string | null, preview: null as null | { chassis?: string; slot?: string; def?: string }, startBattle: (() => { }) as (map: string, threat: number) => void, saveWarn: false, /** Closes a workshop that something else has changed. */ onOutdated: (() => { }) as (s: Save) => void,
   /** Something changed that a paused battle has to draw. */ wake: () => { },
 };
 const subs = new Set<() => void>();
 export const refresh = () => { G.wake(); for (const f of subs) f(); };
 export const useG = () => { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []); return G; };
-export const persist = () => { if (G.save && !storeSave(G.save)) G.saveWarn = true; };
+/** Stores the open workshop. Gives false when it had to close instead, because something else has changed it. */
+export const persist = () => { const s = G.save; if (!s) return true; if (outdated(s)) { G.onOutdated(s); return false; } if (!storeSave(s)) G.saveWarn = true; return true; };
 /** Runs a change on the save, stores it and redraws. */
 export const act = (fn: () => unknown, sound?: string) => { const r = fn(); if (sound) audio.play(sound); persist(); refresh(); return r; };
 export const go = (screen: Screen) => { G.screen = screen; G.modal = null; G.preview = null; hideTip(); const mood: Record<Screen, Mood> = { title: 'title', new: 'title', home: 'hangar', battle: 'battle', result: 'hangar' }; audio.mood = mood[screen]; refresh(); };

@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { decode, eraseSave, slotText, storeSave } from '../core/save';
 import { G, click, go, modal, refresh, useG } from './state';
 import { Btn } from './kit';
+import { checkOpen } from './tabs';
 import { progress } from './title';
 
 /* Keeps the workshops in the player's Stay Put Games account. The game saves in the browser as always, and the
@@ -23,7 +24,7 @@ export async function startOnline(load: () => Promise<Shared> = () => import(/* 
     account = shared.openAccount({
       id: 'riftwright', version: 3, idle, choose, adopt,
       read: (slot: string) => slotText(+slot),
-      write: (slot: string, text: string | null) => { if (text === null) { eraseSave(+slot); refresh(); return true; } const s = decode(text); if (!s) return false; s.slot = +slot; const ok = storeSave(s); refresh(); return ok; },
+      write: (slot: string, text: string | null) => { if (text === null) { eraseSave(+slot); checkOpen(); refresh(); return true; } const s = decode(text); if (!s) return false; s.slot = +slot; const ok = storeSave(s); checkOpen(); refresh(); return ok; },
       describe, /** Time spent looking at the workshop is not worth asking about. */ progress: (text: string) => JSON.stringify({ ...JSON.parse(text), playtime: 0 }),
     }, (s) => { Object.assign(online, s); refresh(); });
     refresh();
