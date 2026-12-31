@@ -17,7 +17,7 @@ export function buildPart(slotType: string, def: string, pal: Pal, side: number)
   const g = new Geo(pal); g.mir = side; const fn = { arm: ARM, shoulder: SHOULDER, head: HEAD, back: BACK }[slotType]?.[def]; fn?.(g); const mat = hullMaterial() as Mat; const group = new THREE.Group(); if (!g.empty) group.add(mesh(g, mat));
   const spins: Spin[] = g.spins.map((s) => { const m = mesh(s.geo, mat); m.position.set(s.x, s.y, s.z); group.add(m); return { mesh: m, axis: s.axis, speed: s.speed, kind: s.kind, z: s.z }; }); return { group, mat, spins };
 }
-export interface MechLook { chassis: string; parts: Record<string, string | null>; paint: Paint; scar?: number }
+export interface MechLook { chassis: string; parts: Record<string, string | null>; paint: Paint }
 
 /** A mech assembled from its parts. Legs find their own footing; the torso aims independently. */
 export class MechView {
@@ -36,7 +36,7 @@ export class MechView {
   }
   /** Snap every foot to its resting place. */
   plant() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), k = this.scale; for (const l of this.legs) { l.wx = l.fx = l.tx = this.root.position.x + (l.rig.fx * c + l.rig.fz * s) * k; l.wz = l.fz = l.tz = this.root.position.z + (-l.rig.fx * s + l.rig.fz * c) * k; l.t = 1; } }
-  setFlash(v: number) { for (const m of this.mats) m.u.uFlash.value = v; } setGhost(v: number) { for (const m of this.mats) m.u.uGhost.value = v; } setGlow(v: number) { for (const m of this.mats) m.u.uGlow.value = v; }
+  setGhost(v: number) { for (const m of this.mats) m.u.uGhost.value = v; } setGlow(v: number) { for (const m of this.mats) m.u.uGlow.value = v; }
   update(dt: number, x: number, y: number, z: number, yaw: number, aim: number, vx = 0, vz = 0, o: { form?: string; idle?: boolean } = {}) {
     this.t += dt; const k = this.scale; const jump = Math.hypot(x - this.root.position.x, z - this.root.position.z) > 6 * k; this.root.position.set(x, y, z); this.root.rotation.y = yaw; this.yaw = yaw; this.aim = aim; if (jump) this.plant(); const sp = Math.hypot(vx, vz); this.stepped = false; const c = Math.cos(yaw), s = Math.sin(yaw);
     const f = o.form ?? ''; if (f !== this.form) { this.form = f; this.morph = 1; } this.morph = Math.max(0, this.morph - dt * 2.2); const crouch = f === 'siege' ? 0.42 : f === 'beast' ? 0.36 : 0; this.crouch += (crouch - this.crouch) * Math.min(1, dt * 7);

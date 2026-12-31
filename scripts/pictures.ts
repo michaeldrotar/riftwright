@@ -9,7 +9,6 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MAPS } from '../src/data/maps'
-import { PAINTS } from '../src/data/projects'
 import { CREW, WELD } from '../src/site/shown'
 
 type Look = { chassis: string; paint: number; parts: Record<string, string> }

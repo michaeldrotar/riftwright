@@ -25,7 +25,7 @@ export interface RunResult {
 }
 /** What the result screen shows, once the save has been updated. */
 export interface Settlement {
-  run: RunResult; valor: number; insight: number; mats: Cost; lost: string[]; broken: string[]; worn: number;
+  run: RunResult; valor: number; insight: number; mats: Cost; lost: string[]; broken: string[];
   mastery: { tag: Tag; from: number; to: number }[]; learned: string[]; projects: string[]; opened: string | null;
 }
 export const MAX_MARK = 5;

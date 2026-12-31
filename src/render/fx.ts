@@ -32,7 +32,7 @@ export class Particles {
   flush() { if (this.hi < 0) return; for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * a.itemSize, (this.hi - this.lo + 1) * a.itemSize); a.needsUpdate = true; } this.lo = 1e9; this.hi = -1; }
 }
 
-export const SH = { circle: 0, line: 1, cone: 2, ring: 3, shock: 4, thin: 5, fire: 6, acid: 7, nanite: 8, holy: 9, void: 10, dome: 11, swing: 12, scorch: 13, glow: 14, pad: 15, rune: 16, move: 17, ice: 18, vent: 19, rift: 20, shadow: 21, tick: 22 } as const;
+export const SH = { circle: 0, line: 1, cone: 2, ring: 3, shock: 4, thin: 5, fire: 6, acid: 7, nanite: 8, holy: 9, void: 10, dome: 11, swing: 12, scorch: 13, glow: 14, pad: 15, rune: 16, rift: 20, shadow: 21, tick: 22 } as const;
 /** Ground decals drawn from signed-distance shapes, refilled every frame. */
 export class Decals {
   mesh: THREE.Mesh; private n = 0; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private d: THREE.InstancedBufferAttribute; private g: THREE.InstancedBufferGeometry;
@@ -60,9 +60,6 @@ export class Decals {
       else if(k==14){a=pow(max(0.,1.-d),2.);}
       else if(k==15){vec2 q=abs(vU);float m=max(q.x,q.y);a=.1+ed(m,.95,.035)+ed(m,.78,.02)*.6+(q.x<.36&&q.y<.5&&(q.x>.22||q.y<.07)?.7:0.)+step(vU.y*.5+.5,p)*.25;solid=.2;}
       else if(k==16){float r=uTime*.8;vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*vU;float tri=max(abs(q.x)*.866+q.y*.5,-q.y);a=ed(d,.92,.05)+ed(tri,.4,.045)+smoothstep(1.,0.,d)*.35;}
-      else if(k==17){float q=1.-p;a=ed(d,q*.9,.09)*q*1.5+smoothstep(.25,0.,d)*q;}
-      else if(k==18){float n=vn(vec3(vW*.8,1.));float e=smoothstep(1.,.92,d+n*.25);float cr=smoothstep(.06,0.,abs(vn(vec3(vW*1.7,4.))-.5));a=e*(.3+cr*.35)+ed(d+n*.25,.95,.05)*.5;c=mix(c,vec3(.95,.99,1.),cr);solid=.65;}
-      else if(k==19){float n=vn(vec3(vW*1.5,uTime*.5));float e=smoothstep(1.,.8,d+n*.3);float cr=smoothstep(.12,.0,abs(n-.5));a=e*(.18+p*.5+cr*(.6+p));c=mix(vec3(.5,.06,.01),vec3(1.,.45,.1),cr+p*.5);solid=.6;}
       else if(k==20){float s=sin(ang*4.-d*12.+uTime*9.);float o=smoothstep(1.,.8,d);a=o*(.35+.65*smoothstep(0.,1.,s))*smoothstep(0.,.45,d)+ed(d,.9,.08);a*=p<.15?p/.15:smoothstep(1.,.75,p);solid=.5;}
       else if(k==21){a=smoothstep(1.,.2,d)*.5;solid=1.;}
       else {vec2 q=abs(vU);a=smoothstep(.3,.2,min(q.x,q.y))*smoothstep(1.,.9,max(q.x,q.y));}

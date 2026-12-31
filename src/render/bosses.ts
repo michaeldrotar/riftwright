@@ -1,4 +1,4 @@
-import { BN, BOBB, C, CH, FL, FLAP, GL, HIT, LEG, ORB, PO, PULSE, RU, eyes, leg, type F } from './limbs';
+import { BN, BOBB, C, CH, FL, GL, HIT, LEG, ORB, PO, PULSE, RU, eyes, leg, type F } from './limbs';
 
 const TAU = Math.PI * 2, STEEL: [number, number, number] = [0.7, 0.42, 0], GLASS: [number, number, number] = [0.1, 0.1, 0.35];
 /** Calls back for n points on a circle. */

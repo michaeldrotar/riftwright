@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOSSES } from '../src/data/bosses';
 import { MAPS } from '../src/data/maps';
 import { PARTS } from '../src/data/parts';
-import { SPECIAL_AT, STAT_UPS, TUNE_EVERY, WEAPON_UPS, statValue, weaponUpValue, type Rarity } from '../src/data/upgrades';
+import { SPECIAL_AT, STAT_UPS, TUNE_EVERY, statValue, weaponUpValue, type Rarity } from '../src/data/upgrades';
 import { STARTERS, activeMech, makePart, newMech, newSave } from '../src/game/workshop';
 import { CREATURES } from '../src/render/creatures';
 import { makeSlotted, useAbility } from '../src/sim/abilities';
@@ -69,7 +69,7 @@ describe('major upgrades', () => {
 
 describe('abilities', () => {
   it('that come with a weapon hit with its upgrades', () => { const hurt = (bonus: number) => { const s = newSave(1, STARTERS[1], 'Test'), w = new World(activeMech(s), s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; const k = w.abs.findIndex((a) => a.arm), a = w.abs[k].arm!; a.add('dmg', bonus); w.arms = []; const u = w.foe('husk', w.me.x + 2, w.me.z, {}); u.hp = u.max = 1e6; u.speed = 0; go(w, 0.05); useAbility(w, k); go(w, 0.5); return 1e6 - u.hp; }; expect(hurt(0)).toBeGreaterThan(0); expect(hurt(3)).toBeGreaterThan(hurt(0) * 1.5); });
-  it('Brace makes the mech take less and deal more', () => { const w = quiet(), u = w.foe('husk', w.me.x + 30, w.me.z, {}); u.hp = u.max = 1e6; const deal = () => w.hit(u, 100, { dt: 'kin', quiet: true }), take = () => { const h = w.me.hp; w.hurtMe(20, 'kin', undefined, true); return h - w.me.hp; }; const a = deal(), b = take(); w.addBuff('brace', 6); expect(deal()).toBeGreaterThan(a); expect(take()).toBeLessThan(b); });
+  it('Brace makes the mech take less and deal more', () => { const w = quiet(), u = w.foe('husk', w.me.x + 30, w.me.z, {}); u.hp = u.max = 1e6; const deal = () => w.hit(u, 100, { dt: 'kin', quiet: true }), take = () => { const h = w.me.hp; w.hurtMe(20, undefined, true); return h - w.me.hp; }; const a = deal(), b = take(); w.addBuff('brace', 6); expect(deal()).toBeGreaterThan(a); expect(take()).toBeLessThan(b); });
 });
 
 describe('salvage', () => {
@@ -103,16 +103,16 @@ describe('bosses', () => {
 describe('weapons in the field', () => {
   const armed = () => { const s = newSave(1, STARTERS[0], 'Test'), w = new World(activeMech(s), s, { map: 'farm', threat: 1, seed: 7 }); w.dir.step = () => { }; w.me.x = w.me.px += 30; return w; };
   /** Beats the hull down to a sliver over and over, away from the base. */
-  const beat = (w: World, until: () => boolean) => { let n = 0; while (!until() && n++ < 400) { w.me.hp = w.me.max * 0.5; w.me.invuln = 0; w.hurtMe(w.me.max * 0.1, 'kin', undefined, true); w.step(idle()); } };
-  it('hold while the hull is whole, and wear out quickly once it is open', () => { const w = armed(), worn = () => w.arms.reduce((n, a) => n + 1 - a.hp, 0); w.hurtMe(w.me.max * 0.1, 'kin'); const whole = worn(); w.me.hp = w.me.max * 0.4; w.me.invuln = 0; w.hurtMe(w.me.max * 0.1, 'kin'); expect(worn() - whole).toBeGreaterThan(whole * 3); });
+  const beat = (w: World, until: () => boolean) => { let n = 0; while (!until() && n++ < 400) { w.me.hp = w.me.max * 0.5; w.me.invuln = 0; w.hurtMe(w.me.max * 0.1, undefined, true); w.step(idle()); } };
+  it('hold while the hull is whole, and wear out quickly once it is open', () => { const w = armed(), worn = () => w.arms.reduce((n, a) => n + 1 - a.hp, 0); w.hurtMe(w.me.max * 0.1); const whole = worn(); w.me.hp = w.me.max * 0.4; w.me.invuln = 0; w.hurtMe(w.me.max * 0.1); expect(worn() - whole).toBeGreaterThan(whole * 3); });
   const broken = () => { const w = armed(); for (const a of w.arms) a.add('dmg', 0.5); beat(w, () => w.arms.some((a) => a.broken)); w.me.hp = w.me.max; return { w, a: w.arms.find((q) => q.broken)! }; };
   it('limp along when they break, with their upgrades still in place', () => { const { w, a } = broken(); expect(a.n).toBe(1); expect(a.ups.dmg).toBe(0.5); const weak = w.dmgOf(a); a.mend(1); expect(weak).toBeGreaterThan(0); expect(weak).toBeLessThan(w.dmgOf(a) * 0.6); });
   it('are repaired by standing still, wherever that is, and not on the move', () => { const { w, a } = broken(), had = a.hp; go(w, 2, { mx: -1 }); expect(a.hp).toBe(had); expect(a.broken).toBe(true); go(w, 6); expect(a.broken).toBe(false); });
 });
 
 describe('the end of a run', () => {
-  it('stays a loss when the boss dies right after the mech', () => { const w = run(); w.arms.length = 0; w.t = 1199.9; go(w, 4); w.hurtMe(1e9, 'kin'); expect(w.over).toBe('dead'); w.dir.bossDown(w.dir.boss!); expect(w.over).toBe('dead'); });
-  it('comes when the mech goes down', () => { const w = quiet(); w.strike(w.units.find((u) => u.team === 1) ?? new Unit('foe', 0, 0), w.me, 1e6, 'kin'); go(w, 0.1); expect(w.over).toBe('dead'); });
+  it('stays a loss when the boss dies right after the mech', () => { const w = run(); w.arms.length = 0; w.t = 1199.9; go(w, 4); w.hurtMe(1e9); expect(w.over).toBe('dead'); w.dir.bossDown(w.dir.boss!); expect(w.over).toBe('dead'); });
+  it('comes when the mech goes down', () => { const w = quiet(); w.strike(w.units.find((u) => u.team === 1) ?? new Unit('foe', 0, 0), w.me, 1e6); go(w, 0.1); expect(w.over).toBe('dead'); });
   it('does not come from anything that happens to the base', () => { const w = quiet(); w.hurtAlly(w.base, 1e9); go(w, 0.1); expect(w.over).toBe(''); });
   it('is a win once the boss is dead', () => { const w = run(); w.t = 1199.9; w.arms.length = 0; go(w, 4); expect(w.dir.boss).toBeTruthy(); for (let i = 0; i < 40 && !w.over; i++) { w.dir.boss!.hp = 1; w.hit(w.dir.boss!, 1e9, { dt: 'kin' }); go(w, 0.5); w.me.hp = w.me.max; } expect(w.over).toBe('won'); });
 });

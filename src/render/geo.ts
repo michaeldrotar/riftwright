@@ -7,7 +7,7 @@ const MATS: Record<string, [number, number, number]> = {
   a: [0.25, 0.52, 0], b: [0.3, 0.5, 0], s: [0.85, 0.36, 0], d: [0.6, 0.55, 0], k: [0.05, 0.85, 0], c: [0, 0.4, 2.6], w: [0.9, 0.25, 0], o: [0.8, 0.4, 0],
 };
 export const basePal: Pal = { s: '#8d9196', d: '#34363a', k: '#1a1a1c', w: '#d4d6d8', o: '#b98a4a', a: '#d99a1e', b: '#3a3d42', c: '#ffb347' };
-export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; smooth?: boolean; open?: boolean; anY?: number; skew?: number }
+export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; open?: boolean; anY?: number; skew?: number }
 
 const col = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
 /** Threes with a fourth number, as graphics cards want numbers of two bytes. */
