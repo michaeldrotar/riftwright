@@ -12,8 +12,9 @@ import { startOnline } from '../src/ui/online';
 
 /* Runs the whole game on a graphics card that only counts what it is told to draw. The counts are the same every time.
    Raise a limit only for something players can see. */
-const random = new RNG(7); let draws = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true, hidden = false, touch = false;
-const drawn = () => { draws++; }, nothing = () => ({});
+const random = new RNG(7); let draws = 0, triangles = 0, most = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true, hidden = false, touch = false;
+/** Counts a draw and its triangles. Some draws name the kind of their list before how many copies they make. */
+const drawn = (kind?: unknown, a = 0, b: unknown = 0, c = 0, d = 1) => { draws++; if (kind === 'TRIANGLES') triangles += (typeof b === 'number' ? b * (c || 1) : a * d) / 3; }, nothing = () => ({});
 const told = (name: string) => ({ VERSION: 'WebGL 2.0', SHADING_LANGUAGE_VERSION: 'WebGL GLSL ES 3.00', SCISSOR_BOX: [0, 0, 1, 1], VIEWPORT: [0, 0, 1, 1], ACTIVE_UNIFORMS: 0, ACTIVE_ATTRIBUTES: 0 } as Record<string, unknown>)[name] ?? 4096;
 /** Answers what a drawing context is asked. Constants are their own names. */
 const context = (counts: RegExp, answers: Record<string, unknown>) => new Proxy(answers, { get: (o, k: string) => (o[k] ??= /^[A-Z]/.test(k) ? k : counts.test(k) ? drawn : nothing) });
@@ -32,9 +33,9 @@ const megabytes = () => [...held.values()].reduce((sum, parts) => sum + [...part
 const card = context(/^draw(Arrays|Elements)/, { ...store, getInternalformatParameter: () => [4], getParameter: told, getProgramParameter: (_: unknown, name: string) => told(name), getShaderPrecisionFormat: () => ({ precision: 23 }), getExtension: () => null, getSupportedExtensions: () => [], isContextLost: () => false, getProgramInfoLog: () => '', getShaderInfoLog: () => '' });
 const flat = (canvas: unknown) => context(/^(fill|stroke|fillRect|drawImage|fillText|strokeText)$/, { canvas, createRadialGradient: () => ({ addColorStop: nothing }), createLinearGradient: () => ({ addColorStop: nothing }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) });
 
-/** Lets some seconds go by and tells how much was drawn in each of the screen's frames. */
+/** Lets some seconds go by and tells how much was drawn in each of the screen's frames. `most` is the most triangles in one of them. */
 async function pass(secs: number, hz = 62.5) {
-  const counts: number[] = []; for (let i = 0; i < secs * hz; i++) { draws = 0; await vi.advanceTimersByTimeAsync(1000 / hz); const all = hidden ? [] : due; if (!hidden) due = new Map(); for (const f of all.values()) f(performance.now()); counts.push(draws); } return counts;
+  const counts: number[] = []; most = 0; for (let i = 0; i < secs * hz; i++) { draws = triangles = 0; await vi.advanceTimersByTimeAsync(1000 / hz); const all = hidden ? [] : due; if (!hidden) due = new Map(); for (const f of all.values()) f(performance.now()); counts.push(draws); most = Math.max(most, triangles); } return counts;
 }
 const pictures = async (hz: number) => (await pass(1, hz)).filter(Boolean).length;
 /** Goes to another window, which may cover this one, or comes back. */
@@ -60,11 +61,11 @@ beforeAll(async () => {
 beforeEach(() => { touch = false; comeBack(); setSettings({ ...DEFAULTS }); G.save = newSave(1, STARTERS[0], 'Test'); });
 
 it('draws no more than it needs to in the menus', async () => {
-  go('title'); expect(Math.max(...await pass(1))).toBeLessThan(55);
-  go('home'); goStation('bay'); await pass(0.5); expect(Math.max(...await pass(1))).toBeLessThan(65);
+  go('title'); expect(Math.max(...await pass(1))).toBeLessThan(55); expect(most).toBeLessThan(60_000);
+  go('home'); goStation('bay'); await pass(0.5); expect(Math.max(...await pass(1))).toBeLessThan(65); expect(most).toBeLessThan(55_000);
 });
 it('draws no more than it needs to in a fight, and nothing while it is paused', async () => {
-  await fight(); const counts = await pass(1); expect(Math.min(...counts)).toBeGreaterThan(50); expect(Math.max(...counts)).toBeLessThan(165);
+  await fight(); const counts = await pass(1); expect(Math.min(...counts)).toBeGreaterThan(50); expect(Math.max(...counts)).toBeLessThan(165); expect(most).toBeGreaterThan(200_000); expect(most).toBeLessThan(560_000);
   battle().pause(); await pass(0.5); expect(await pictures(62.5)).toBe(0);
   refresh(); expect(await pictures(62.5)).toBeGreaterThan(0); expect(await pictures(62.5)).toBe(0);
   battle().resume(); expect(await pictures(62.5)).toBeGreaterThan(60); battle().abandon();
