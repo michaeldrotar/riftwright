@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { angDiff, clamp, lerp, TAU } from '../core/util';
 import { BIOMES } from '../data/maps';
 import { MATS } from '../data/materials';
-import type { Mat } from '../data/types';
 import type { Drop, Fx, Shot } from '../sim/unit';
 import { bladeR } from '../sim/weapons';
 import { RITE } from '../sim/quests';
@@ -153,7 +152,7 @@ export class BattleView {
     }
     { const s = w.map.solids[w.base.solid], hx = s.hw + 3.6, hz = s.hd + 3.6; dec.add(SH.pad, s.x, s.z, hx, hz, 0, 0, C('#8fe0a0'), w.onPad ? 0.75 : 0.3); }
   }
-  private pilot(dt: number, al: number, T: number) {
+  private pilot(dt: number, al: number) {
     const w = this.w, me = w.me, mv = this.mech, p = this.parts, dec = this.dec, k = this.size; const x = lerp(me.px, me.x, al), y = lerp(me.py, me.y, al), z = lerp(me.pz, me.z, al), face = turnTo(me.pface, me.face, al); this.firing = Math.max(0, this.firing - dt);
     if (me.dead) { if (mv.root.visible) mv.update(dt, x, y, z, face, me.aim, 0, 0, { idle: true }); if (Math.random() < 0.4) p.emit(x + rnd(2), 0.5, z + rnd(2), 0.6, 2.5, 0.2, 1.8, 0.7, C('#1c1816'), { solid: 0.8, grow: 2 }); return { x, z }; }
     mv.update(dt, x, y, z, face, me.aim, me.vx, me.vz, { form: w.form, idle: this.firing <= 0 }); const hurt = 1 - me.hp / me.max; mv.hull.u.uFlash.value = me.flash * 0.7; mv.hull.u.uDmg.value = hurt; for (const q in mv.parts) { const u = mv.parts[q].mat.u; u.uFlash.value = me.flash * 0.4; u.uDmg.value = hurt * 0.9; } for (const a of w.arms) { const q = mv.parts[a.slot]; if (!q) continue; q.group.rotation.z = a.broken ? (q.group.position.x < 0 ? 0.45 : -0.45) : 0; q.mat.u.uDmg.value = Math.max(hurt * 0.5, 1 - a.hp); if (w.fixing === a) { mv.slotPos(a.slot, tmp); p.burst(3, tmp.x, tmp.y, tmp.z, 5, 0.4, 0.08, C('#bfe4ff'), { hot: 2.6, stretch: 0.07, grav: -12 }); this.strips.glow(tmp.x, tmp.y, tmp.z, 0.5 + Math.random() * 0.4, C('#a8d4ff'), 0.9); dec.add(SH.circle, x, z, 2.3 * k, 2.3 * k, 0, a.hp, C('#8fe0a0'), 0.7); } else if (a.hp < FAILING && Math.random() < (a.broken ? 0.4 : 0.12)) { mv.slotPos(a.slot, tmp); if (a.broken) p.emit(tmp.x, tmp.y, tmp.z, 0.6, 2, 0.2, 1.2, 0.45, C('#2a2624'), { solid: 0.6, grow: 2 }); if (Math.random() < 0.5) p.burst(3, tmp.x, tmp.y, tmp.z, 4, 0.35, 0.1, C('#ffd060'), { hot: 2.2, stretch: 0.05, grav: -9 }); } } mv.setGhost(w.buff('cloak') || w.buff('phase') ? 0.8 : w.dash?.ghost ? 0.35 : 0); mv.setGlow(1 + (w.buff('overdrive') || w.buff('surge') || w.buff('rampage') || w.buff('overclock') ? 1.2 : 0));
@@ -177,7 +176,7 @@ export class BattleView {
   update(dt: number, al: number) {
     const w = this.w, me = w.me, dec = this.dec, st = this.strips; uTime.value += dt; const T = uTime.value;
     for (const f of w.fx) { this.show(f); this.onFx(f); } w.fx.length = 0; if (this.later.length) { for (const l of this.later) { l.t -= dt; if (l.t <= 0) l.fn(); } this.later = this.later.filter((l) => l.t > 0); }
-    this.parts.hold(dt); const { x, z } = this.pilot(dt, al, T); if (w.over === 'won' && w.endT > 2.6) { const k = (w.endT - 2.6) * 5; this.mech.root.position.y += k * k * 0.7; st.line(x, 0, z, x, 30, z, 1.4, 2.2, C('#ffe9b0'), 0.3); }
+    this.parts.hold(dt); const { x, z } = this.pilot(dt, al); if (w.over === 'won' && w.endT > 2.6) { const k = (w.endT - 2.6) * 5; this.mech.root.position.y += k * k * 0.7; st.line(x, 0, z, x, 30, z, 1.4, 2.2, C('#ffe9b0'), 0.3); }
     this.places(T); this.scenery.update(dt, this.focus.x, this.focus.z); this.adorn(al, T);
     for (const o of this.scorch) { o.t += dt; dec.add(o.s, o.x, o.z, o.sx, o.sx, o.rot, 1, o.c, o.a * (1 - clamp((o.t - o.dur + 4) / 4))); } this.scorch = this.scorch.filter((o) => o.t < o.dur); this.zones(x, z, T); for (const d of w.drops) this.drop(d, al, T); for (const q of w.shots) this.shot(q, al); this.parts.held = false;
     for (const b of this.beams) { b.t += dt; const k = 1 - clamp(b.t / b.dur); if (b.pts) for (let i = 2; i < b.pts.length; i += 2) st.bolt(b.pts[i - 2], 1.4, b.pts[i - 1], b.pts[i], 1.2, b.pts[i + 1], b.w, b.c, k); else if (b.bolt) st.bolt(b.ax, b.ay, b.az, b.bx, b.by, b.bz, b.w * 0.8 + 0.05, b.c, k); else { const q = b.w * 1.9 * (0.5 + k * 0.5); st.line(b.ax, b.ay, b.az, b.bx, b.by, b.bz, q, q, b.c, k, 1.4); st.line(b.ax, b.ay, b.az, b.bx, b.by, b.bz, b.w * 0.7, b.w * 0.7, b.c, k, 2.2); } } this.beams = this.beams.filter((b) => b.t < b.dur);

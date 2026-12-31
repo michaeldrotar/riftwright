@@ -10,7 +10,6 @@ import { ICONS } from '../src/ui/icons.gen'
 
 const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8').replace(/<link rel="stylesheet".*>/, ''), 'text/html')
 const text = page.body.textContent!
-const $ = (id: string) => page.getElementById(id)!
 const has = (path: string) => existsSync('public' + path)
 
 it('has every picture it shows', () => {

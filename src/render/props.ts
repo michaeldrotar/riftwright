@@ -9,7 +9,7 @@ type M3 = [number, number, number];
 type Tint = (ny: number, y: number, r: number) => string;
 const DUST: M3 = [0, 0.95, 0], WOOD: M3 = [0, 0.85, 0], STONE: M3 = [0, 0.92, 0], PAINT: M3 = [0.15, 0.6, 0], STEEL: M3 = [0.65, 0.45, 0], RUST: M3 = [0.45, 0.72, 0], TIN: M3 = [0.5, 0.42, 0], GEM: M3 = [0.1, 0.14, 0.12], BONE: M3 = [0.05, 0.5, 0], CLOTH: M3 = [0, 0.95, 0];
 const GLOW = (e: number): M3 => [0, 0.4, e];
-const SWAY = (w: number, p = 0): Opt['an'] => [w, p, 5], PULSE = (w: number, p = 0): Opt['an'] => [w, p, 3], TURN = (w: number, p = 0): Opt['an'] => [w, p, 4];
+const SWAY = (w: number, p = 0): Opt['an'] => [w, p, 5], PULSE = (w: number, p = 0): Opt['an'] => [w, p, 3];
 const LIT = '#ffcf7a', PI = Math.PI;
 const cc = new THREE.Color(), cd = new THREE.Color();
 const tone = (h: string, l: number) => '#' + cc.set(h).multiplyScalar(l).getHexString();

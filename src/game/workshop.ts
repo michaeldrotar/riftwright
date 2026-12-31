@@ -81,7 +81,7 @@ export function buildFrame(s: Save, id: string): Mech | null {
 }
 export function dismantle(s: Save, m: Mech) { if (s.mechs.length < 2) return false; for (const k in m.parts) unmount(s, m, k); s.mechs = s.mechs.filter((x) => x !== m); gain(s, scale(CHASSIS[m.chassis].cost, m.hull > 0 ? 0.5 : 0.25)); if (s.active === m.uid) s.active = s.mechs[0].uid; return true; }
 /** Moves everything that fits from one mech to another. */
-export function moveParts(s: Save, from: Mech, to: Mech) { for (const x of CHASSIS[to.chassis].slots) { if (to.parts[x.key]) continue; const k = from.parts[x.key] ? x.key : Object.keys(from.parts).find((q) => from.parts[q] && PARTS[from.parts[q]!.def].slot === x.type); if (!k || !from.parts[k]) continue; to.parts[x.key] = from.parts[k]; from.parts[k] = null; } }
+export function moveParts(from: Mech, to: Mech) { for (const x of CHASSIS[to.chassis].slots) { if (to.parts[x.key]) continue; const k = from.parts[x.key] ? x.key : Object.keys(from.parts).find((q) => from.parts[q] && PARTS[from.parts[q]!.def].slot === x.type); if (!k || !from.parts[k]) continue; to.parts[x.key] = from.parts[k]; from.parts[k] = null; } }
 export const canDeploy = (m: Mech, s: Save) => m.hull > 0 && computeBuild(m, s).weapons.length > 0;
 /** Nobody is ever stuck: with nothing that can fight and no way to fix it, the yard gives you a junker. */
 export function needsJunker(s: Save) {
@@ -127,8 +127,8 @@ export function settle(s: Save, run: RunResult, rnd = Math.random): Settlement {
   const mats = run.won ? run.mats : scale(run.mats, 0.6); if (run.bossDown) mats.apex = (mats.apex ?? 0) + 1; gain(s, mats);
   // Weapons come home the way the fight left them. Everything else wears down, or worse.
   for (const k in run.arms) { const i = m.parts[k]; if (!i || i.dura <= 0) continue; i.dura = Math.min(i.dura, run.arms[k]); if (i.dura <= 0 && run.won) broken.push(i.def); }
-  const strain = clamp((run.hurt / Math.max(1, b.hull)) * 0.05, 0.03, 0.4) * (1 - meta.wear); const wear = (d: number) => Math.max(0, d - strain * (0.5 + rnd())); let worn = 0;
-  if (run.won) { m.hull = wear(m.hull); for (const i of Object.values(m.parts)) if (i && i.dura > 0) { const a = i.dura; i.dura = wear(a); worn += a - i.dura; if (i.dura <= 0) broken.push(i.def); } }
+  const strain = clamp((run.hurt / Math.max(1, b.hull)) * 0.05, 0.03, 0.4) * (1 - meta.wear); const wear = (d: number) => Math.max(0, d - strain * (0.5 + rnd()));
+  if (run.won) { m.hull = wear(m.hull); for (const i of Object.values(m.parts)) if (i && i.dura > 0) { i.dura = wear(i.dura); if (i.dura <= 0) broken.push(i.def); } }
   else { m.hull = 0; for (const k in m.parts) { const i = m.parts[k]; if (!i) continue; if (rnd() < 0.4 - meta.salvage) { lost.push(i.def); m.parts[k] = null; } else { i.dura = 0; broken.push(i.def); } } count(s, 'lost'); }
   m.runs++; m.kills += run.kills; if (!m.best || feat(run) > feat(m.best)) m.best = { map: run.map, threat: run.threat, won: run.won, time: run.time, kills: run.kills, level: run.level, rating: b.rating, parts: flew };
   // Mastery: one point per part of the family per minute, half again for a win.
@@ -138,6 +138,6 @@ export function settle(s: Save, run: RunResult, rnd = Math.random): Settlement {
   s.valor += valor; s.insight += insight;
   const before = MAPS.filter((x) => mapOpen(s, x.id)).length; s.maps[run.map] = { wins: r.wins + (run.won ? 1 : 0), runs: r.runs + 1, threat: run.won ? Math.max(r.threat, run.threat) : r.threat, best: Math.max(r.best, run.time), last: boss }; s.front = run.map; const after = MAPS.filter((x) => mapOpen(s, x.id)); const opened = after.length > before ? after[after.length - 1].id : null;
   comm(s, 'firstrun'); if (run.won) { comm(s, 'win:' + run.map); if (run.threat >= 2) comm(s, 'threat2'); if (run.threat >= 5) comm(s, 'threat5'); } else { comm(s, 'firstloss'); if (s.count.lost >= 3) comm(s, 'wrecked'); }
-  return { run, valor, insight, mats, lost, broken, worn, mastery, learned, projects, opened };
+  return { run, valor, insight, mats, lost, broken, mastery, learned, projects, opened };
 }
 export { MATS, isFree }; export type { Mat };

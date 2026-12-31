@@ -1,4 +1,3 @@
-import { ABILITIES } from '../data/abilities';
 import { PARTS } from '../data/parts';
 import { SYNERGIES, SYNERGY_NEED, type Trait } from '../data/synergies';
 import { FRAME_POWERS, type FramePower } from '../data/frames';

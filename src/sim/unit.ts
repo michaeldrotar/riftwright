@@ -14,7 +14,7 @@ export class Unit {
   goal: Unit | null = null; tgt: Unit | null = null; think = 0;
   cd = 0; wind = 0; windMax = 0; state = 0; t = 0; tx = 0; tz = 0; act: BossPattern | '' = ''; pat = 0; phase = 0; aux = 0; hits: Set<number> | null = null;
   burnT = 0; burnD = 0; chill = 0; frozen = 0; stun = 0; shockT = 0; shockCd = 0; corrode = 0; corrodeT = 0; markT = 0; markA = 0; fear = 0;
-  affixes: string[] = []; elite = false; charmed = 0; invuln = 0; vis = 1; born = 0; life = Infinity; flash = 0; hurtT = 9; buffed = 0;
+  affixes: string[] = []; elite = false; invuln = 0; vis = 1; born = 0; life = Infinity; flash = 0; hurtT = 9; buffed = 0;
   /** Allies: the weapon that made it, so its kills count for that weapon. */
   arm: Arm | null = null; rate = 1; reach = 10; tag = '';
   /** Buildings: the solid they stand for. Foes: whether the way to the target is clear. */

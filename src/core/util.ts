@@ -47,7 +47,6 @@ export const fmt = (n: number) => {
   if (a >= 1e4) return +(n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k';
   return String(Math.round(n));
 };
-export const pct = (n: number) => `${Math.round(n * 100)}%`;
 export const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import * as THREE from 'three';
 import { audio } from '../audio/audio';
 import { input, type Action } from '../core/input';
-import { clamp, clock, fmt } from '../core/util';
+import { clamp, clock } from '../core/util';
 import { ABILITIES } from '../data/abilities';
 import { describe } from '../data/flags';
 import { SPEAKERS } from '../data/story';
@@ -22,7 +22,7 @@ import { Minimap, QUEST_ICON } from './minimap';
 import { menuAction, useBack, useFirstFocus } from './nav';
 import { online } from './online';
 import { Overlay } from './overlay';
-import { G, click, go, modal, persist, refresh, setSettings } from './state';
+import { G, click, go, modal, persist, refresh } from './state';
 import { SettingsBox } from './title';
 
 /** One run on screen: input goes in, the simulation steps, and the readouts follow. */

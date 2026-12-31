@@ -7,7 +7,7 @@ import { MATS, MAT_IDS } from '../data/materials';
 import { PARTS, SLOT_LABEL, SLOT_NAME, slotType } from '../data/parts';
 import { PROJECTS, projectText } from '../data/projects';
 import { SYNERGY } from '../data/synergies';
-import type { AbilityDef, Aim, Cost, DmgType, Mat, PartDef, SlotType, Status, Tag as Family, WeaponDef, WeaponKind } from '../data/types';
+import type { AbilityDef, Aim, Cost, DmgType, Mat, PartDef, Status, Tag as Family, WeaponDef, WeaponKind } from '../data/types';
 import { weaponDps } from '../game/build';
 import type { Save } from '../game/model';
 import { nameOf, projectProgress } from '../game/workshop';

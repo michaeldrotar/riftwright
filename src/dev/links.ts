@@ -1,6 +1,6 @@
 import { ABILITIES } from '../data/abilities';
 import { ENEMIES } from '../data/enemies';
-import { CHASSIS, CHASSIS_LIST, slotType } from '../data/parts';
+import { CHASSIS_LIST, slotType } from '../data/parts';
 import { MAPS, type MapDef } from '../data/maps';
 import { SYNERGIES, type Trait } from '../data/synergies';
 import type { SlotType } from '../data/types';
@@ -24,4 +24,3 @@ const built = new Map<string, Build>();
 export const buildOf = (s: Sample) => { let b = built.get(s.id); if (!b) built.set(s.id, (b = computeBuild(sampleMech(s), FRESH))); return b; };
 /** Synergies two of its parts can reach. */
 export const synergiesOf = (s: Sample) => { const b = buildOf(s), guns = new Set(b.weapons.map((w) => w.slot)); const all: Trait[][] = [...b.weapons.map((w) => armTraits({ cur: w.def, def: w.def })), ...b.abilities.filter((a) => !guns.has(a.slot)).map((a) => abilityTraits({ id: a.id, def: ABILITIES[a.id] }))]; return SYNERGIES.filter((y) => all.some((p, i) => p.includes(y.a) && all.some((q, j) => i !== j && q.includes(y.b)))); };
-export const slotsOf = (id: string) => CHASSIS[id].slots;
