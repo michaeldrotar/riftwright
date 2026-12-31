@@ -56,12 +56,14 @@ export class Gfx {
   }
   private make() {
     this.target?.dispose(); this.bloom?.dispose(); this.grade?.dispose(); const low = this.quality === 'low';
-    this.target = new THREE.WebGLRenderTarget(4, 4, { ...this.light, samples: low ? 0 : 4, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(this.light, this.glows); this.grade = this.quad.material = finish(!low);
+    this.target = new THREE.WebGLRenderTarget(4, 4, { ...this.light, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(this.light, this.glows); this.grade = this.quad.material = finish(!low);
   }
   setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.r.shadowMap.enabled = q !== 'low'; this.make(); this.shade(); this.resize(); }
   resize() { this.w = innerWidth; this.h = innerHeight; this.stale = true; }
   /** Sizing the canvas clears it, so it waits for the picture that fills it again. */
-  private fit() { this.stale = false; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); this.trim(); }
+  private fit() { this.stale = false; const full = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25), pr = full * (this.busy ? this.scale : 1); this.smooth(this.quality === 'low' ? 0 : this.busy && full >= 2 ? 2 : 4); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); this.trim(); }
+  /** How many spots of each pixel to check for edges. Battles on a sharp screen get by with two; a mech up close in the workshop gets four. */
+  private smooth(samples: number) { if (this.target.samples === samples) return; this.target.dispose(); this.target.samples = samples; }
   /** Beside the depth of the smoothed picture, three keeps one for the finished picture that nothing uses. */
   private trim() {
     if (!this.target.samples) return; const r = this.r, gl = r.getContext(); r.initRenderTarget(this.target); const { __webglFramebuffer: frame, __webglMultisampledFramebuffer: smoothed, __webglDepthbuffer: spare } = r.properties.get(this.target) as Record<string, WebGLFramebuffer | undefined>; if (!frame || !smoothed || !spare) return;
