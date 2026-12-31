@@ -12,7 +12,7 @@ const SCRIPT = import.meta.env.VITE_ACCOUNT ?? 'https://www.stayputgames.com/acc
 /** Where that script notes what the account holds. */
 const NOTES = 'stay-put-account';
 
-type Status = 'saving' | 'saved' | 'offline' | 'waiting' | 'outdated' | 'unreadable' | null;
+type Status = 'saving' | 'saved' | 'offline' | 'waiting' | 'outdated' | 'unreadable' | 'large' | null;
 type Account = { usedBefore(): boolean; signIn(): Promise<void>; check(): Promise<void> };
 type Clash = { here: string; online: string; savedAt: number };
 export type Shared = { available: boolean; ACCOUNT_PAGE: string; openAccount(game: object, onChange: (s: { signedIn: boolean; status: Status }) => void): Account };
@@ -31,6 +31,8 @@ export async function startOnline(load: () => Promise<Shared> = () => import(/* 
       read: (slot: string) => slotText(+slot),
       write: (slot: string, text: string | null) => { if (text === null) { eraseSave(+slot); checkOpen(); refresh(); return true; } const s = decode(text); if (!s) return false; s.slot = +slot; const ok = storeSave(s); checkOpen(); refresh(); return ok; },
       describe, /** Time spent looking at the workshop is not worth asking about. */ progress: (text: string) => JSON.stringify({ ...JSON.parse(text), playtime: 0 }),
+      // The account keeps a copy of a workshop when one with fewer runs, or another workshop, takes its place.
+      score: (text: string) => decode(text)?.count.runs ?? 0, started: (text: string) => decode(text)?.created,
     }, (s) => { Object.assign(online, s); refresh(); });
     refresh();
   } catch (e) { console.warn('Online saves are off:', e); }
@@ -57,11 +59,11 @@ export function OnlineWatch() {
 
 const SAYS: Record<Exclude<Status, null>, string> = {
   saving: 'Saving online…', saved: 'Your workshops are saved online.', offline: 'Your account can’t be reached. Your workshops are still saved here.', waiting: 'A workshop has two versions.',
-  outdated: 'An online workshop needs a newer version of the game. Reload the page.', unreadable: 'A workshop can’t be opened, so it was left as it is.',
+  outdated: 'An online workshop needs a newer version of the game. Reload the page.', unreadable: 'A workshop can’t be opened, so it was left as it is.', large: 'A workshop is too large to save online. It is still saved here.',
 };
 export function Online() {
   if (!account) return null; const { signedIn, status, failed } = online;
   const signIn = () => { online.failed = false; account!.signIn().catch(() => { online.failed = true; refresh(); }); };
   if (!signedIn) return <div class="online"><p role="status">{failed ? 'Sign-in didn’t load. Your workshops are still saved here.' : account.usedBefore() ? 'You’re signed out. Your workshops are only being saved here.' : 'Sign in to save your workshops online and play on any device.'}</p><Btn onClick={signIn}>Sign in</Btn></div>;
-  return <div class="online"><p role="status">{status && SAYS[status]}</p>{status === 'waiting' && <Btn onClick={() => { later = false; account!.check(); }}>Choose</Btn>}<a class="btn" href={page} onMouseOver={() => click('hover')}><span>Account</span></a></div>;
+  return <div class="online"><p role="status">{status && (SAYS[status] ?? SAYS.offline)}</p>{status === 'waiting' && <Btn onClick={() => { later = false; account!.check(); }}>Choose</Btn>}<a class="btn" href={page} onMouseOver={() => click('hover')}><span>Account</span></a></div>;
 }
