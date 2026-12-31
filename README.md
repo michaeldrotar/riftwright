@@ -16,13 +16,13 @@ npm run dev    # http://localhost:5290/play
 | | Gamepad | Keyboard and mouse | Touch |
 | --- | --- | --- | --- |
 | Move | Left stick | WASD, arrows, or hold left click | Drag anywhere |
-| Abilities | X A B Y | Space Q E R | Buttons |
+| Abilities | Left, bottom, right and top button | Space Q E R | Buttons |
 | Take an upgrade | D-pad left, up, right | 1 2 3 | Tap the card |
 | Reroll | D-pad down | 4 | Button |
-| Map, pause | View, Menu | Tab, Esc | Buttons |
+| Map, pause | Left and right middle button | Tab, Esc | Buttons |
 | Mute | In settings | M | In settings |
 
-Menus work with a stick or D-pad, arrow keys, mouse or touch. Esc and the gamepad's Menu button close what is open or go back a step. On the title and in the workshop they open the settings when there is nothing left to close.
+Menus work with a stick or D-pad, arrow keys, mouse or touch. On a Nintendo controller the right button (A) confirms and the bottom one (B) goes back. On all others the bottom one confirms and the right one goes back. The game shows the names that are on the controller in use. Esc and the right middle button close what is open or go back a step. On the title and in the workshop they open the settings when there is nothing left to close.
 
 ## A run
 
