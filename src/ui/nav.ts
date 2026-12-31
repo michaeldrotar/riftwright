@@ -22,7 +22,7 @@ export function moveFocus(dir: 'up' | 'down' | 'left' | 'right') {
 }
 type Back = (a: 'back' | 'menu') => void; const backs: { fn: Back }[] = [], tabs: { fn: (d: 1 | -1) => void }[] = [];
 const useStack = <T extends { fn: unknown }>(stack: T[], fn: T['fn'], on: boolean) => { const r = useRef({ fn } as T); r.current.fn = fn; useEffect(() => { if (!on) return; const x = r.current; stack.push(x); return () => { stack.splice(stack.indexOf(x), 1); }; }, [on]); };
-/** What B ('back'), or Escape and Start ('menu'), do while this component is on screen. The newest one wins. */
+/** What the controller's back button ('back'), or Escape and Start ('menu'), do while this component is on screen. The newest one wins. */
 export const useBack = (fn: Back, on = true) => useStack(backs, fn, on);
 /** What LB and RB (Q and E) do while this component is on screen. */
 export const useTabs = (fn: (d: 1 | -1) => void, on = true) => useStack(tabs, fn, on);

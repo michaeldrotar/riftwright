@@ -5,14 +5,15 @@ import { input, type Action } from '../src/core/input';
 import { DEFAULTS } from '../src/core/save';
 import { App } from '../src/ui/app';
 import { menuAction } from '../src/ui/nav';
-import { G, go, setSettings } from '../src/ui/state';
+import { G, go, modal, refresh, setSettings } from '../src/ui/state';
+import { SettingsBox } from '../src/ui/title';
 
 vi.mock('../src/audio/audio', () => ({ audio: { play: () => { }, apply: () => { }, vol: {}, mood: '' } }));
 
 let muted = 0, did: Action[] = []; input.start(); input.onMute = () => { muted++; }; input.onAction = (a) => { did.push(a); };
 beforeEach(() => { muted = 0; did = []; document.body.innerHTML = '<input id="name"><input id="volume" type="range">'; });
-const pad = { connected: true, id: 'pad', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; let now = 0;
-Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] }); dispatchEvent(new Event('gamepadconnected')); const wait = (ms: number) => { for (const end = now + ms; now < end;) input.poll(now += 16); };
+const pad = { connected: true, id: 'pad', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; let now = 0, pads = [pad];
+Object.defineProperty(navigator, 'getGamepads', { value: () => pads }); dispatchEvent(new Event('gamepadconnected')); const wait = (ms: number) => { for (const end = now + ms; now < end;) input.poll(now += 16); };
 const press = (code: string, o: KeyboardEventInit = {}, on: EventTarget = document.body) => on.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...o }));
 
 it('mutes with M in menus and in battle, where Tab opens the map', () => {
@@ -28,6 +29,24 @@ it('keeps the volumes while muted', () => {
 });
 it('pauses with Esc alone', () => { input.setLayer('battle'); press('KeyP'); expect(did).toEqual([]); press('Escape'); expect(did).toEqual(['pause']); });
 
+/** What the browser calls each kind of controller, what is on its bottom, right, left and top button, and which of them confirms. */
+const KINDS = {
+  Xbox: ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'A', 'B', 'X', 'Y', 0],
+  PlayStation: ['DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'Cross', 'Circle', 'Square', 'Triangle', 0],
+  Nintendo: ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'B', 'A', 'Y', 'X', 1],
+  unknown: ['Some Gamepad', 'Bottom', 'Right', 'Left', 'Top', 0],
+} as const;
+it.each(Object.entries(KINDS))('follows the names and the convention of the %s controller', (_, [id, bottom, right, left, top, confirm]) => {
+  const tap = (i: number) => { did = []; pad.buttons[i].pressed = true; wait(50); pad.buttons[i].pressed = false; wait(50); return did; }; pad.id = id; wait(50); input.onAction = (a) => { did.push(a); };
+  input.setLayer('menu'); expect(tap(confirm)).toEqual(['ok']); expect(tap(1 - confirm)).toEqual(['back']); expect([input.glyph('ok'), input.glyph('back')]).toEqual(confirm ? [right, bottom] : [bottom, right]);
+  input.setLayer('battle'); expect([2, 0, 1, 3].flatMap(tap)).toEqual(['ab0', 'ab1', 'ab2', 'ab3']); expect((['ab0', 'ab1', 'ab2', 'ab3'] as const).map((a) => input.glyph(a))).toEqual([left, bottom, right, top]);
+});
+it('shows the names of another controller as soon as it is used', async () => {
+  const other = { ...pad, id: KINDS.Nintendo[0], buttons: pad.buttons.map((b) => ({ ...b })) }, shown = () => new Promise((r) => setTimeout(r, 60)), names = () => [...document.querySelectorAll('.controls tr:nth-child(2) td:nth-child(2) kbd, .btn kbd')].map((k) => k.textContent);
+  pad.id = KINDS.PlayStation[0]; pads = [pad, other]; input.setLayer('menu'); input.onAction = () => { }; input.onDevice = refresh; pad.buttons[3].pressed = true; wait(50); pad.buttons[3].pressed = false; document.body.innerHTML = ''; go('title'); modal(() => h(SettingsBox, { quit: false })); render(h(App, {}), document.body); await shown();
+  expect(names()).toEqual(['Square', 'Cross', 'Circle', 'Triangle', 'Circle']); other.buttons[3].pressed = true; wait(50); await shown(); expect(names()).toEqual(['Y', 'B', 'A', 'X', 'B']);
+  modal(null); render(null, document.body); pads = [pad];
+});
 it('moves the menu with a controller, but not in the direction held while pausing', () => {
   const { buttons } = pad;
   input.setLayer('battle'); input.onAction = (a) => { did.push(a); if (a === 'pause') input.setLayer('menu'); };
