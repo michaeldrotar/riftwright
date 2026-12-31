@@ -22,34 +22,56 @@ const finish = (bloom: boolean) => new THREE.RawShaderMaterial({
     c.rgb=(c.rgb-.5)*1.05+.5;c.rgb*=1.-smoothstep(.1,.62,d)*uVig;c.rgb=mix(c.rgb,vec3(.75,.1,.05),smoothstep(.12,.5,d)*uHurt*.55);
     float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);c.rgb+=(n-.5)/200.;gl_FragColor=vec4(c.rgb,1.);}`,
 });
+/** A light's shadow map at half of three's usual depth and without most of the picture three draws beside it, which nothing looks at. */
+export function shadowMap(shadow: THREE.LightShadow, size: number) {
+  shadow.mapSize.set(size, size); const depth = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: depth });
+}
 const ACROSS = new THREE.Vector2(1, 0), DOWN = new THREE.Vector2(0, 1);
+/** How the light in a picture is stored. */
+type Light = Required<Pick<THREE.RenderTargetOptions, 'format' | 'type'>>;
+const FULL: Light = { format: THREE.RGBAFormat, type: THREE.HalfFloatType }, SMALL: Light = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type };
 /** The bloom of a picture as a texture of its own, instead of added to the picture. */
 class Bloom extends UnrealBloomPass {
   private quad = new FullScreenQuad();
+  constructor(light: Light, threshold: number) { super(new THREE.Vector2(256, 256), 0.3, 0.5, threshold); for (const t of [this.renderTargetBright, ...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) Object.assign(t.texture, light); }
   of(r: THREE.WebGLRenderer, scene: THREE.Texture) {
-    const H = this.renderTargetsHorizontal, V = this.renderTargetsVertical, draw = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => { this.quad.material = m; r.setRenderTarget(to); this.quad.render(r); return to; };
+    // The first blur ends where it began, because nothing needs the bright parts any more.
+    const H = this.renderTargetsHorizontal, V = [this.renderTargetBright, ...this.renderTargetsVertical.slice(1)], draw = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => { this.quad.material = m; r.setRenderTarget(to); this.quad.render(r); return to; };
     this.materialHighPassFilter.uniforms.tDiffuse.value = scene; let from = draw(this.materialHighPassFilter, this.renderTargetBright);
     this.separableBlurMaterials.forEach((m, i) => { m.uniforms.colorTexture.value = from.texture; m.uniforms.direction.value = ACROSS; draw(m, H[i]); m.uniforms.colorTexture.value = H[i].texture; m.uniforms.direction.value = DOWN; from = draw(m, V[i]); });
-    const u = this.compositeMaterial.uniforms; u.bloomStrength.value = this.strength; u.bloomRadius.value = this.radius; return draw(this.compositeMaterial, H[0]).texture;
+    const u = this.compositeMaterial.uniforms; u.blurTexture1.value = V[0].texture; u.bloomStrength.value = this.strength; u.bloomRadius.value = this.radius; return draw(this.compositeMaterial, H[0]).texture;
   }
   dispose() { this.quad.dispose(); super.dispose(); }
 }
 /** One renderer for the whole game; views hand it a scene and a camera. */
 export class Gfx {
-  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false; private stale = false;
+  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false; private stale = false; private light = FULL; /** How bright something has to be to glow. */ private glows = 1.05;
   /** Only drawing straight to the canvas, past `render`, needs `depth` there. */
   constructor(public canvas: HTMLCanvasElement, depth = false) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: false, depth, powerPreference: 'high-performance', stencil: false }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05; this.r.info.autoReset = false; this.pm = new THREE.PMREMGenerator(this.r); this.make(); this.resize();
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: false, depth, powerPreference: 'high-performance', stencil: false }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05; this.r.info.autoReset = false; this.pm = new THREE.PMREMGenerator(this.r);
+    this.shrink(); this.make(); this.resize();
     addEventListener('resize', () => this.resize());
+  }
+  /** Stores light in four bytes a pixel instead of eight, which looks the same, if the graphics card can smooth edges in it. */
+  private shrink() {
+    const r = this.r, gl = r.getContext() as WebGL2RenderingContext; if (!(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.[0] >= 4)) return; this.light = SMALL;
+    // Many cards round it down, by up to 1/64. Without a lower limit, what only just glows would stop.
+    const test = new THREE.WebGLRenderTarget(1, 1, { ...SMALL, depthBuffer: false }), got = new Float32Array(4); r.setRenderTarget(test); gl.clearBufferfv(gl.COLOR, 0, [1.015, 1.015, 1.015, 1]); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, got); r.setRenderTarget(null); test.dispose(); if (got[0] < 1.01) this.glows -= 0.008;
   }
   private make() {
     this.target?.dispose(); this.bloom?.dispose(); this.grade?.dispose(); const low = this.quality === 'low';
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(new THREE.Vector2(256, 256), 0.3, 0.5, 1.05); this.grade = this.quad.material = finish(!low);
+    this.target = new THREE.WebGLRenderTarget(4, 4, { ...this.light, samples: low ? 0 : 4, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(this.light, this.glows); this.grade = this.quad.material = finish(!low);
   }
   setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.r.shadowMap.enabled = q !== 'low'; this.make(); this.resize(); }
   resize() { this.w = innerWidth; this.h = innerHeight; this.stale = true; }
   /** Sizing the canvas clears it, so it waits for the picture that fills it again. */
-  private fit() { this.stale = false; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); }
+  private fit() { this.stale = false; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); this.trim(); }
+  /** Beside the depth of the smoothed picture, three keeps one for the finished picture that nothing uses. */
+  private trim() {
+    if (!this.target.samples) return; const r = this.r, gl = r.getContext(); r.initRenderTarget(this.target); const { __webglFramebuffer: frame, __webglMultisampledFramebuffer: smoothed, __webglDepthbuffer: spare } = r.properties.get(this.target) as Record<string, WebGLFramebuffer | undefined>; if (!frame || !smoothed || !spare) return;
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); gl.deleteRenderbuffer(spare); r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
   /** Menus draw one mech, so even low quality can afford a sharp picture there. */
   work(busy: boolean) { if (busy !== this.busy) { this.busy = busy; this.resize(); } }
   /** Lowers internal resolution when frames run long, so combat stays responsive. */

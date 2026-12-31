@@ -12,12 +12,24 @@ import { startOnline } from '../src/ui/online';
 
 /* Runs the whole game on a graphics card that only counts what it is told to draw. The counts are the same every time.
    Raise a limit only for something players can see. */
-let draws = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true, hidden = false, touch = false;
+const random = new RNG(7); let draws = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true, hidden = false, touch = false;
 const drawn = () => { draws++; }, nothing = () => ({});
 const told = (name: string) => ({ VERSION: 'WebGL 2.0', SHADING_LANGUAGE_VERSION: 'WebGL GLSL ES 3.00', SCISSOR_BOX: [0, 0, 1, 1], VIEWPORT: [0, 0, 1, 1], ACTIVE_UNIFORMS: 0, ACTIVE_ATTRIBUTES: 0 } as Record<string, unknown>)[name] ?? 4096;
 /** Answers what a drawing context is asked. Constants are their own names. */
 const context = (counts: RegExp, answers: Record<string, unknown>) => new Proxy(answers, { get: (o, k: string) => (o[k] ??= /^[A-Z]/.test(k) ? k : counts.test(k) ? drawn : nothing) });
-const card = context(/^draw(Arrays|Elements)/, { getParameter: told, getProgramParameter: (_: unknown, name: string) => told(name), getShaderPrecisionFormat: () => ({ precision: 23 }), getExtension: () => null, getSupportedExtensions: () => [], isContextLost: () => false, getProgramInfoLog: () => '', getShaderInfoLog: () => '' });
+/** How many bytes each thing on the graphics card takes, one entry for every part of it. */
+const held = new Map<unknown, Map<string, number>>(), bound: Record<string, unknown> = {}, bind = (kind: string, thing: unknown) => { bound[kind] = thing; }, drop = (thing: unknown) => { held.delete(thing); };
+const BYTES: Record<string, number> = { R8: 1, RG8: 2, RGBA: 4, RGBA8: 4, SRGB8_ALPHA8: 4, R11F_G11F_B10F: 4, RGBA16F: 8, RGBA32F: 16, DEPTH_COMPONENT16: 2, DEPTH_COMPONENT24: 4, DEPTH_COMPONENT32F: 4, DEPTH24_STENCIL8: 4 };
+const keep = (kind: string, part: string, format: string, texels: number) => { const thing = bound[kind]; if (!thing) return; if (!held.has(thing)) held.set(thing, new Map()); held.get(thing)!.set(part, texels * (BYTES[format] ?? Infinity)); };
+const texture = (target: string) => target.replace(/_POSITIVE_X\d$/, '');
+const store = {
+  bindTexture: bind, bindRenderbuffer: bind, bindBuffer: bind, deleteTexture: drop, deleteRenderbuffer: drop, deleteBuffer: drop,
+  bufferData: (kind: string, data: ArrayBufferView | number) => { held.set(bound[kind], new Map([['', typeof data === 'number' ? data : data.byteLength]])); },
+  renderbufferStorage: (kind: string, format: string, w: number, h: number) => keep(kind, '', format, w * h), renderbufferStorageMultisample: (kind: string, n: number, format: string, w: number, h: number) => keep(kind, '', format, n * w * h),
+  texImage2D: (target: string, level: number, format: string, w: number, h: number) => keep(texture(target), target + level, format, w * h), texStorage2D: (target: string, levels: number, format: string, w: number, h: number) => keep(texture(target), '', format, w * h * (levels > 1 ? 4 / 3 : 1)), texStorage3D: (target: string, _: number, format: string, w: number, h: number, d: number) => keep(target, '', format, w * h * d),
+};
+const megabytes = () => [...held.values()].reduce((sum, parts) => sum + [...parts.values()].reduce((a, b) => a + b, 0), 0) / 2 ** 20;
+const card = context(/^draw(Arrays|Elements)/, { ...store, getInternalformatParameter: () => [4], getParameter: told, getProgramParameter: (_: unknown, name: string) => told(name), getShaderPrecisionFormat: () => ({ precision: 23 }), getExtension: () => null, getSupportedExtensions: () => [], isContextLost: () => false, getProgramInfoLog: () => '', getShaderInfoLog: () => '' });
 const flat = (canvas: unknown) => context(/^(fill|stroke|fillRect|drawImage|fillText|strokeText)$/, { canvas, createRadialGradient: () => ({ addColorStop: nothing }), createLinearGradient: () => ({ addColorStop: nothing }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) });
 
 /** Lets some seconds go by and tells how much was drawn in each of the screen's frames. */
@@ -31,14 +43,14 @@ const comeBack = () => { focused = true; if (hidden) { hidden = false; document.
 const battle = () => (window as unknown as { game: { battle: Battle } }).game.battle;
 /** Five minutes into the same fight every time. The mech walks in circles, takes the first upgrade offered and can't be destroyed. */
 async function fight() {
-  G.startBattle('farm', 1); const { w } = battle(), step = w.step.bind(w);
+  random.s = 7; G.startBattle('farm', 1); const { w } = battle(), step = w.step.bind(w);
   w.step = (i) => { w.me.hp = w.me.max; i.mx = Math.sin(w.t * 0.5) * 0.8; i.mz = Math.cos(w.t * 0.5) * 0.8; i.pick = w.draft.offer && w.t - w.draft.shown > 0.5 ? 0 : -1; step(i); };
   while (w.t < 300) { w.step({ mx: 0, mz: 0, ab: [false, false, false, false], pick: -1, reroll: false }); w.fx.length = 0; } await pass(0.1);
 }
 
 beforeAll(async () => {
   document.body.innerHTML = '<canvas id="view"></canvas><canvas id="over"></canvas><div id="ui"></div>';
-  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); const random = new RNG(7); vi.spyOn(Math, 'random').mockImplementation(() => random.next());
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); vi.spyOn(Math, 'random').mockImplementation(() => random.next());
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { due.set(++asked, f); return asked; }); vi.stubGlobal('cancelAnimationFrame', (id: number) => due.delete(id)); vi.stubGlobal('Path2D', class { });
   Object.defineProperty(document, 'fonts', { value: { load: async () => [] } }); vi.spyOn(document, 'hasFocus').mockImplementation(() => focused); vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden); vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query.includes('coarse') }));
   vi.stubGlobal('Worker', class { onmessage = nothing; private timer = setInterval(() => this.onmessage(), 50); terminate() { clearInterval(this.timer); } });
@@ -56,6 +68,9 @@ it('draws no more than it needs to in a fight, and nothing while it is paused', 
   battle().pause(); await pass(0.5); expect(await pictures(62.5)).toBe(0);
   refresh(); expect(await pictures(62.5)).toBeGreaterThan(0); expect(await pictures(62.5)).toBe(0);
   battle().resume(); expect(await pictures(62.5)).toBeGreaterThan(60); battle().abandon();
+}, 60_000);
+it('holds no more on the graphics card than it needs to', async () => {
+  go('home'); goStation('bay'); await pass(1); expect(megabytes()).toBeLessThan(66); await fight(); expect(megabytes()).toBeLessThan(110); battle().abandon();
 }, 60_000);
 it('draws about 60 pictures a second, or as many as the settings say', async () => {
   go('title'); expect(await pictures(125)).toBeCloseTo(62, -1); focused = false; expect(await pictures(125)).toBeCloseTo(62, -1);
