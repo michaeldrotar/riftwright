@@ -71,7 +71,7 @@ it('draws no more than it needs to in a fight, and nothing while it is paused', 
 }, 60_000);
 it('holds no more on the graphics card than it needs to', async () => {
   const bay = async (quality: 'high' | 'low', most: number) => { setSettings({ quality }); await pass(1); expect(megabytes()).toBeLessThan(most); };
-  go('home'); goStation('bay'); await bay('high', 47); await fight(); expect(megabytes()).toBeLessThan(65); battle().abandon(); await bay('high', 47); await bay('low', 16); await bay('high', 47);
+  go('home'); goStation('bay'); await bay('high', 46); await fight(); expect(megabytes()).toBeLessThan(63); battle().abandon(); await bay('high', 46); await bay('low', 16); await bay('high', 46);
 }, 60_000);
 it('draws about 60 pictures a second, or as many as the settings say', async () => {
   go('title'); expect(await pictures(125)).toBeCloseTo(62, -1); focused = false; expect(await pictures(125)).toBeCloseTo(62, -1);

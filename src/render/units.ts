@@ -39,7 +39,7 @@ export const creatureGeo = (id: string) => { let g = geoCache.get(id); if (!g) {
 export class Batch {
   mesh: THREE.InstancedMesh; n = 0; /** How far the model reaches from its own origin. */ readonly reach: number; private aI: THREE.InstancedBufferAttribute; private aT: THREE.InstancedBufferAttribute; private aS: THREE.InstancedBufferAttribute;
   constructor(src: THREE.BufferGeometry, public cap: number, mat: THREE.Material, depth?: THREE.Material) {
-    const g = new THREE.BufferGeometry(); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setAttribute('aI', (this.aI = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aT', (this.aT = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aSeed', (this.aS = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)));
+    const g = new THREE.BufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setAttribute('aI', (this.aI = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aT', (this.aT = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aSeed', (this.aS = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)));
     if (!src.boundingSphere) src.computeBoundingSphere(); this.reach = src.boundingSphere!.center.length() + src.boundingSphere!.radius;
     this.mesh = new THREE.InstancedMesh(g, mat, cap); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; if (depth) this.mesh.customDepthMaterial = depth; for (const a of [this.aI, this.aT, this.aS, this.mesh.instanceMatrix]) a.setUsage(THREE.DynamicDrawUsage);
   }
