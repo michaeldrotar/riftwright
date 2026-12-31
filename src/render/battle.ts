@@ -187,6 +187,12 @@ export class BattleView {
     const { x: fx, z: fz } = this.focus; this.camera(dt, x, z, T); this.sight.look(this.cam, tmp.copy(this.sun.position).sub(this.sun.target.position), this.scenery.floor); this.units.update(w.units, al, dt, fx, fz, 36 * this.span, this.sight); this.scenery.show(this.sight);
     this.hurtFx = Math.max(0, this.hurtFx - dt * 1.6); const low = me.dead ? 1 : clamp((0.32 - me.hp / me.max) * 3), g = this.gfx.grade.uniforms; g.uHurt.value = Math.max(this.hurtFx * 0.8, low * (0.6 + 0.2 * Math.sin(T * 4))); g.uSat.value = w.stop > 0 ? 0.35 : 1.08; g.uVig.value = 0.42 + (this.dusk ? 0.1 : 0);
   }
+  /** Instead of update while nobody can see the battle: leaves out what passes, and keeps up what the next picture starts from. */
+  skip(dt: number) {
+    const w = this.w, me = w.me; uTime.value += dt; for (const f of w.fx) { if (f.k === 'ruin') this.scenery.ruin(w.map.solids[f.solid]); this.onFx(f); } w.fx.length = 0;
+    this.beams.length = this.decs.length = this.chunks.length = this.later.length = 0; this.shake = this.hurtFx = this.firing = 0; for (const o of this.scorch) o.t += dt; for (const l of this.lights) l.t += dt;
+    if (me.dead) this.mech.root.visible = false; else this.mech.update(dt, me.x, me.y, me.z, me.face, me.aim, me.vx, me.vz, { form: w.form, idle: true }); this.weather(dt); this.camera(dt, me.x, me.z, uTime.value);
+  }
   private camera(dt: number, x: number, z: number, T: number) {
     const w = this.w, me = w.me, k = 1 - Math.exp(-dt * 7); const dash = w.dash ? 0 : 0.16; this.focus.x += (x + me.vx * dash - this.focus.x) * k; this.focus.z += (z + me.vz * dash - this.focus.z) * k; this.dusk = !!w.dir.boss;
     this.intro = Math.max(0, this.intro - dt * 0.55); const it = this.intro * this.intro, D = (31 + it * 26) * ZOOM * this.tall + (this.size - 1) * 6, pitch = 0.98 - it * 0.25; this.shake *= Math.exp(-dt * 6); const sh = this.shake * this.shake * 1.6 * this.shakeAmt, sx = Math.sin(T * 61) * sh, sz = Math.cos(T * 53) * sh; this.cam.position.set(this.focus.x + sx, Math.sin(pitch) * D + 1, this.focus.z + Math.cos(pitch) * D + sz); this.cam.lookAt(this.focus.x + sx * 0.6, 1, this.focus.z - 1.5 + sz * 0.6); this.cam.updateMatrixWorld(); this.frame();

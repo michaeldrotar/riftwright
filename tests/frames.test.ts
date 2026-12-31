@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { audio } from '../src/audio/audio';
 import { RNG } from '../src/core/util';
 import { DEFAULTS } from '../src/core/save';
 import { PART_LIST } from '../src/data/parts';
@@ -10,7 +11,7 @@ import { goStation } from '../src/ui/home';
 
 /* Runs the whole game on a graphics card that only counts what it is told to draw. The counts are the same every time.
    Raise a limit only for something players can see. */
-let draws = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true;
+let draws = 0, due = new Map<number, FrameRequestCallback>(), asked = 0, focused = true, hidden = false, touch = false;
 const drawn = () => { draws++; }, nothing = () => ({});
 const told = (name: string) => ({ VERSION: 'WebGL 2.0', SHADING_LANGUAGE_VERSION: 'WebGL GLSL ES 3.00', SCISSOR_BOX: [0, 0, 1, 1], VIEWPORT: [0, 0, 1, 1], ACTIVE_UNIFORMS: 0, ACTIVE_ATTRIBUTES: 0 } as Record<string, unknown>)[name] ?? 4096;
 /** Answers what a drawing context is asked. Constants are their own names. */
@@ -20,9 +21,12 @@ const flat = (canvas: unknown) => context(/^(fill|stroke|fillRect|drawImage|fill
 
 /** Lets some seconds go by and tells how much was drawn in each of the screen's frames. */
 async function pass(secs: number, hz = 62.5) {
-  const counts: number[] = []; for (let i = 0; i < secs * hz; i++) { await vi.advanceTimersByTimeAsync(1000 / hz); draws = 0; const all = due; due = new Map(); for (const f of all.values()) f(performance.now()); counts.push(draws); } return counts;
+  const counts: number[] = []; for (let i = 0; i < secs * hz; i++) { draws = 0; await vi.advanceTimersByTimeAsync(1000 / hz); const all = hidden ? [] : due; if (!hidden) due = new Map(); for (const f of all.values()) f(performance.now()); counts.push(draws); } return counts;
 }
 const pictures = async (hz: number) => (await pass(1, hz)).filter(Boolean).length;
+/** Goes to another window, which may cover this one, or comes back. */
+const leave = (covered: boolean) => { focused = false; dispatchEvent(new Event('blur')); if (covered) { hidden = true; document.dispatchEvent(new Event('visibilitychange')); } };
+const comeBack = () => { focused = true; if (hidden) { hidden = false; document.dispatchEvent(new Event('visibilitychange')); } dispatchEvent(new Event('focus')); };
 const battle = () => (window as unknown as { game: { battle: Battle } }).game.battle;
 /** Five minutes into the same fight every time. The mech walks in circles, takes the first upgrade offered and can't be destroyed. */
 async function fight() {
@@ -35,11 +39,12 @@ beforeAll(async () => {
   document.body.innerHTML = '<canvas id="view"></canvas><canvas id="over"></canvas><div id="ui"></div>';
   vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); const random = new RNG(7); vi.spyOn(Math, 'random').mockImplementation(() => random.next());
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { due.set(++asked, f); return asked; }); vi.stubGlobal('cancelAnimationFrame', (id: number) => due.delete(id)); vi.stubGlobal('Path2D', class { });
-  Object.defineProperty(document, 'fonts', { value: { load: async () => [] } }); vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
+  Object.defineProperty(document, 'fonts', { value: { load: async () => [] } }); vi.spyOn(document, 'hasFocus').mockImplementation(() => focused); vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden); vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query.includes('coarse') }));
+  vi.stubGlobal('Worker', class { onmessage = nothing; private timer = setInterval(() => this.onmessage(), 50); terminate() { clearInterval(this.timer); } });
   const made = new WeakMap<object, unknown>(); HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string) { if (!made.has(this)) made.set(this, kind === '2d' ? flat(this) : card); return made.get(this); } as never; HTMLCanvasElement.prototype.toBlob = (done) => done(new Blob(['picture']));
-  await import('../src/main'); await pass(0.5);
+  vi.spyOn(audio, 'unlock').mockImplementation(nothing); await import('../src/main'); await pass(0.5);
 });
-beforeEach(() => { focused = true; setSettings({ ...DEFAULTS }); G.save = newSave(1, STARTERS[0], 'Test'); });
+beforeEach(() => { touch = false; comeBack(); setSettings({ ...DEFAULTS }); G.save = newSave(1, STARTERS[0], 'Test'); });
 
 it('draws no more than it needs to in the menus', async () => {
   go('title'); expect(Math.max(...await pass(1))).toBeLessThan(55);
@@ -59,4 +64,22 @@ it('draws about 60 pictures a second, or as many as the settings say', async () 
 it('makes the pictures of parts as fast on a fast screen as the screen is', async () => {
   go('title'); const keys = PART_LIST.filter((p) => p.slot === 'arm').slice(0, 20).map((p) => `arm:${p.id}`); for (const k of keys) G.thumbs.get(k);
   await pass(0.2, 125); expect(keys.filter((k) => !G.thumbs.get(k))).toEqual([]);
+});
+
+it('keeps a battle at full speed while the player is away, and draws it only where it can be seen', async () => {
+  await fight(); const { w } = battle(); let from = w.t;
+  leave(false); expect(await pictures(62.5)).toBeGreaterThan(60); expect(w.t - from).toBeCloseTo(1, 1); from = w.t;
+  leave(true); expect(Math.max(...await pass(20))).toBe(0); expect(w.t - from).toBeCloseTo(20, 0); expect(w.t - G.save!.run!.time).toBeLessThan(11); from = w.t;
+  comeBack(); expect(await pictures(62.5)).toBeGreaterThan(60); expect(w.t - from).toBeCloseTo(1, 1);
+  battle().pause(); from = w.t; leave(true); await pass(5); comeBack(); await pass(1); expect(w.t).toBe(from); battle().abandon();
+}, 60_000);
+it('pauses a battle when the player leaves it on a phone', async () => {
+  touch = true; G.startBattle('farm', 1); await pass(0.1); expect(battle().paused).toBe(false); leave(true); expect(battle().paused).toBe(true); battle().abandon();
+});
+it('stops walking when the player leaves with a key or the mouse held', async () => {
+  const hold = { key: () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })), mouse: () => document.getElementById('view')!.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 10, clientY: 10 })) };
+  for (const start of Object.values(hold)) {
+    comeBack(); G.startBattle('farm', 1); const { me } = battle().w; await pass(0.5); start(); await pass(0.3); expect(Math.hypot(me.vx, me.vz)).toBeGreaterThan(1);
+    leave(false); await pass(1); expect(Math.hypot(me.vx, me.vz)).toBeLessThan(0.1); battle().abandon();
+  }
 });

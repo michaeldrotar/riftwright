@@ -12,6 +12,7 @@ import './ui/battle.css';
 import { openLoop } from 'stubworks/loop';
 import { h, render } from 'preact';
 import { audio } from './audio/audio';
+import { clock } from './core/clock';
 import { input } from './core/input';
 import { report } from './core/report';
 import { clamp } from './core/util';
@@ -45,6 +46,9 @@ async function boot() {
     // A paused battle only needs a look now and then. Gamepads don't report anything by themselves, so they are asked on every frame.
     return still && !changed && !input.pad ? 250 : 0;
   }, { full: () => G.settings.full, limit: () => G.settings.backgroundLimit });
+  // A hidden page gets no frames, so a battle goes on by the clock there. It makes up for beats that come late, but not for the time that the computer or the page was asleep.
+  let stop: (() => void) | null = null; const rest = () => { stop?.(); stop = null; };
+  document.addEventListener('visibilitychange', () => { rest(); if (document.hidden && battle) stop = clock(() => { if (!battle || battle.paused) return rest(); const now = performance.now(), dt = Math.max(0, now - drew) / 1000; drew = now; if (dt < 10) battle.skip(dt); }, 50); });
   G.wake = () => { changed = true; loop.wake(); }; addEventListener('resize', G.wake); document.addEventListener('visibilitychange', G.wake); view.addEventListener('webglcontextrestored', G.wake);
   countLeaving(); loop.wake(); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }
