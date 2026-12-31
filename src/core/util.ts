@@ -40,7 +40,10 @@ export const angDiff = (a: number, b: number) => {
   return d;
 };
 export const turn = (a: number, b: number, max: number) => a + clamp(angDiff(a, b), -max, max);
-export const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+type Spot = { x: number; z: number };
+export const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+/** The direction from one spot to another. */
+export const toward = (from: Spot, to: Spot) => Math.atan2(to.x - from.x, to.z - from.z);
 export const fmt = (n: number) => {
   const a = Math.abs(n);
   if (a >= 1e6) return +(n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';

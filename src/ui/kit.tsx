@@ -40,14 +40,17 @@ export const DMG: Record<DmgType, string> = { kin: 'kinetic', therm: 'thermal', 
 
 /* ───────── pictures ───────── */
 export const thumb = (key: string) => G.thumbs?.get(key) ?? '';
-/** `hidden` draws only the outline on blueprint paper: something the builder has yet to work out. */
-export const Pic = ({ d, dead, hidden, class: k }: { d: PartDef; dead?: boolean; hidden?: boolean; class?: string }) => { const u = d.slot === 'mod' ? '' : thumb(`${d.slot}:${d.id}`); return <span class={`pic ${dead ? 'dead' : ''} ${hidden ? 'plan' : ''} ${k ?? ''}`}>{u ? <img src={u} alt="" draggable={false} /> : <Icon n={d.slot === 'mod' ? d.icon : SLOT_ICON[d.slot]} />}</span>; };
+interface Look { dead?: boolean; /** Draws only the outline on blueprint paper: something the builder has yet to work out. */ hidden?: boolean; class?: string }
+/** The picture of something, or an icon until there is one. */
+const Photo = ({ of, icon, dead, hidden, class: k }: Look & { of?: string; icon: string }) => { const u = of && thumb(of); return <span class={`pic ${dead ? 'dead' : ''} ${hidden ? 'plan' : ''} ${k ?? ''}`}>{u ? <img src={u} alt="" draggable={false} /> : <Icon n={icon} />}</span>; };
+export const Pic = ({ d, ...look }: Look & { d: PartDef }) => (d.slot === 'mod' ? <Photo icon={d.icon} {...look} /> : <Photo of={`${d.slot}:${d.id}`} icon={SLOT_ICON[d.slot]} {...look} />);
+export const FramePic = ({ id, ...look }: Look & { id: string }) => <Photo of={'chassis:' + id} icon="battle-mech" {...look} />;
+export const AlienPic = ({ id, hidden }: { id: string; hidden?: boolean }) => <Photo of={'alien:' + id} icon="alien-bug" class="alien" hidden={hidden} />;
 /** Picture of anything that can be learned: a part, 'c:' chassis, 's:' synergy or 'p:' paint. */
 export function LearnPic({ id, hidden }: { id: string; hidden?: boolean }) {
-  if (PARTS[id]) return <Pic d={PARTS[id]} hidden={hidden} />; const u = id.startsWith('c:') ? thumb('chassis:' + id.slice(2)) : ''; const icon = id.startsWith('s:') ? SYNERGY[id.slice(2)].icon : id.startsWith('p:') ? 'paint-roller' : 'battle-mech';
-  return <span class={'pic ' + (hidden ? 'plan' : '')}>{u ? <img src={u} alt="" draggable={false} /> : <Icon n={icon} />}</span>;
+  if (PARTS[id]) return <Pic d={PARTS[id]} hidden={hidden} />; if (id.startsWith('c:')) return <FramePic id={id.slice(2)} hidden={hidden} />;
+  return <Photo icon={id.startsWith('s:') ? SYNERGY[id.slice(2)].icon : 'paint-roller'} hidden={hidden} />;
 }
-export const AlienPic = ({ id, hidden }: { id: string; hidden?: boolean }) => { const u = thumb('alien:' + id); return <span class={'pic alien ' + (hidden ? 'plan' : '')}>{u ? <img src={u} alt="" draggable={false} /> : <Icon n="alien-bug" />}</span>; };
 /** Marks the part of the page the mech is shown through; the camera frames it to fit. */
 export function Window({ class: c, children }: { class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);

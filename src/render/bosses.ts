@@ -1,8 +1,8 @@
+import { round } from './geo';
 import { BN, BOBB, C, CH, FL, GL, HIT, LEG, ORB, PO, PULSE, RU, eyes, leg, type F } from './limbs';
 
-const TAU = Math.PI * 2, STEEL: [number, number, number] = [0.7, 0.42, 0], GLASS: [number, number, number] = [0.1, 0.1, 0.35];
+const STEEL: [number, number, number] = [0.7, 0.42, 0], GLASS: [number, number, number] = [0.1, 0.1, 0.35];
 /** Calls back for n points on a circle. */
-const round = (n: number, f: (x: number, z: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + off; f(Math.cos(a), Math.sin(a), a, i); } };
 /** The bosses that take turns with the one from each front's story. */
 export const BOSS_MODELS: Record<string, F> = {
   // Farm: a mantis with scythes

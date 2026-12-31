@@ -1,4 +1,4 @@
-import { RNG } from '../core/util';
+import { RNG, dist } from '../core/util';
 import { MAP, type BiomeId, type MapDef } from '../data/maps';
 import type { Terrain } from '../data/types';
 
@@ -117,10 +117,10 @@ export function makeMap(id: string, seed: number): GameMap {
     }
   }
   if (!m.baseSolid) throw new Error('map has no base: ' + id);
-  const away = (s: Spot) => Math.hypot(s.x - m.base.x, s.z - m.base.z);
+  const away = (s: Spot) => dist(s, m.base);
   m.portals = m.portals.filter((s) => away(s) > 22); m.sites = m.sites.filter((s) => away(s) > 12); m.far = [...m.portals].sort((a, b) => away(b) - away(a))[0];
   for (let i = 0; i < n * n * 0.32; i++) { const x = r.range(-half, half), z = r.range(-half, half); m.decor.push({ id: 'clutter', x, z, rot: r.range(0, 6.28), s: r.range(0.7, 1.4), v: r.int(0, 3) }); }
-  m.decor = m.decor.filter((d) => d.id === 'crop' || !m.solids.some((s) => (s.r ? Math.hypot(s.x - d.x, s.z - d.z) < s.r + 0.4 : Math.abs(s.x - d.x) < s.hw + 0.4 && Math.abs(s.z - d.z) < s.hd + 0.4)));
+  m.decor = m.decor.filter((d) => d.id === 'crop' || !m.solids.some((s) => (s.r ? dist(s, d) < s.r + 0.4 : Math.abs(s.x - d.x) < s.hw + 0.4 && Math.abs(s.z - d.z) < s.hd + 0.4)));
   return m;
 }
 export const terrainAt = (m: GameMap, x: number, z: number): Terrain | '' => { const i = Math.floor((x + m.half) / TILE), j = Math.floor((z + m.half) / TILE); return i < 0 || j < 0 || i >= m.n || j >= m.n ? '' : TERRAIN[m.terrain[j * m.n + i]]; };
