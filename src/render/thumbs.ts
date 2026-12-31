@@ -16,11 +16,13 @@ export class Thumbs {
   private cache = new Map<string, string>(); private queue: string[] = []; private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(24, 1, 0.1, 100); private rt = new THREE.WebGLRenderTarget(SIZE * 2, SIZE * 2, { samples: 4, colorSpace: THREE.SRGBColorSpace }); private cv = document.createElement('canvas'); private cmat = creatureMaterial(0.8); onReady: () => void = () => { };
   /** Puts the last thing away. It stays until the next is drawn, so the shader they share isn't built again for each. */
   private last = () => { };
-  constructor(private gfx: Gfx) { this.cv.width = this.cv.height = SIZE * 2; const s = this.scene; s.environment = gfx.env('#c8b8a0', '#3a342e', '#fff0d0'); s.environmentIntensity = 0.45; const k = new THREE.DirectionalLight('#ffe6c0', 1.7); k.position.set(4, 6, 5); const r = new THREE.DirectionalLight('#8fc0ff', 1.3); r.position.set(-5, 3, -4); s.add(k, r, new THREE.AmbientLight('#8a8078', 0.35)); }
+  constructor(private gfx: Gfx) { this.cv.width = this.cv.height = SIZE * 2; const s = this.scene; s.environmentIntensity = 0.45; const k = new THREE.DirectionalLight('#ffe6c0', 1.7); k.position.set(4, 6, 5); const r = new THREE.DirectionalLight('#8fc0ff', 1.3); r.position.set(-5, 3, -4); s.add(k, r, new THREE.AmbientLight('#8a8078', 0.35)); }
   /** Key is "arm:rivetgun", "chassis:rivet" or "alien:skitter". Returns '' until ready. */
   get(key: string) { const c = this.cache.get(key); if (c) return c; if (!this.queue.includes(key)) this.queue.push(key); return ''; }
   /** Makes the next picture, and up to `n` while they are quick. */
-  tick(n: number) { const start = performance.now(); while (n-- > 0 && this.queue.length && performance.now() - start < QUICK) { const k = this.queue.shift()!; if (this.cache.has(k)) continue; this.cache.set(k, ''); if (this.draw(k)) this.cv.toBlob((b) => { if (!b) return; this.cache.set(k, URL.createObjectURL(b)); this.onReady(); }, 'image/webp', 0.9); } }
+  tick(n: number) { const start = performance.now(); while (n-- > 0 && this.queue.length && performance.now() - start < QUICK) { const k = this.queue.shift()!; if (this.cache.has(k)) continue; this.cache.set(k, ''); if (this.draw(k)) this.cv.toBlob((b) => { if (!b) return; this.cache.set(k, URL.createObjectURL(b)); this.onReady(); }, 'image/webp', 0.9); } if (!this.queue.length) this.rest(); }
+  /** Gives back what the graphics card only needs while there are pictures to make. */
+  rest() { const s = this.scene; if (!s.environment) return; s.environment.dispose(); s.environment = null; this.rt.dispose(); }
   /** The same portrait at once. */
   now(key: string) { return this.draw(key) ? this.url() : ''; }
   private url() { return this.cv.toDataURL('image/webp', 0.9); }
@@ -36,7 +38,7 @@ export class Thumbs {
     this.shoot(o, yaw, done); return true;
   }
   private shoot(o: THREE.Object3D, yaw: number, done: () => void) {
-    this.scene.add(o); o.updateMatrixWorld(true); const box = new THREE.Box3(); o.traverseVisible((m) => { const g = (m as THREE.Mesh).geometry; if (g) { g.computeBoundingBox(); box.union(g.boundingBox!.clone().applyMatrix4(m.matrixWorld)); } }); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * 0.5; const d = (r / Math.sin(0.21)) * 0.84; this.cam.position.set(c.x + Math.sin(yaw) * d * 0.92, c.y + d * 0.36, c.z + Math.cos(yaw) * d * 0.92); this.cam.lookAt(c);
+    this.scene.environment ??= this.gfx.env('#c8b8a0', '#3a342e', '#fff0d0'); this.scene.add(o); o.updateMatrixWorld(true); const box = new THREE.Box3(); o.traverseVisible((m) => { const g = (m as THREE.Mesh).geometry; if (g) { g.computeBoundingBox(); box.union(g.boundingBox!.clone().applyMatrix4(m.matrixWorld)); } }); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * 0.5; const d = (r / Math.sin(0.21)) * 0.84; this.cam.position.set(c.x + Math.sin(yaw) * d * 0.92, c.y + d * 0.36, c.z + Math.cos(yaw) * d * 0.92); this.cam.lookAt(c);
     const R = this.gfx.r, a = R.autoClear, tm = R.toneMapping, cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), pr = R.getRenderTarget(); R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.autoClear = true; R.toneMapping = THREE.ACESFilmicToneMapping; R.clear(); R.render(this.scene, this.cam); const n = SIZE * 2, buf = new Uint8Array(n * n * 4); R.readRenderTargetPixels(this.rt, 0, 0, n, n, buf); R.setRenderTarget(pr); R.setClearColor(cc, ca); R.autoClear = a; R.toneMapping = tm; this.scene.remove(o); this.last(); this.last = done;
     const g = this.cv.getContext('2d')!, im = g.createImageData(n, n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((n - 1 - y) * n + x) * 4, j = (y * n + x) * 4; im.data[j] = BRIGHT[buf[i]]; im.data[j + 1] = BRIGHT[buf[i + 1]]; im.data[j + 2] = BRIGHT[buf[i + 2]]; im.data[j + 3] = buf[i + 3]; } g.putImageData(im, 0, 0);
   }

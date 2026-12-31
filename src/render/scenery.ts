@@ -20,10 +20,13 @@ const PX = 8;
 const dataTex = (d: Uint8Array, n: number) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
 /** Every corner value that NOISE works out for itself, kept as a texture that repeats: reading eight at once is far cheaper on ground that fills the screen. */
 const NX = 256, NY = 128; let corners: THREE.Data3DTexture | null = null;
-const noiseTex = () => {
-  if (corners) return corners; const d = new Uint8Array(NX * NY * NX), low = Array.from({ length: NX }, (_, i) => { const v = (i < NX / 2 ? i : i - NX) * 0.1031; return v - Math.floor(v); }), up = Array.from({ length: NY }, (_, i) => (i * 0.1031) % 1); let n = 0;
+const noise = () => {
+  const d = new Uint8Array(NX * NY * NX), low = Array.from({ length: NX }, (_, i) => { const v = (i < NX / 2 ? i : i - NX) * 0.1031; return v - Math.floor(v); }), up = Array.from({ length: NY }, (_, i) => (i * 0.1031) % 1); let n = 0;
   for (const z of low) for (const y of up) for (const x of low) { const k = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32), v = (x + y + 2 * k) * (z + k); d[n++] = (v - Math.floor(v)) * 255 + 0.5; }
-  const t = (corners = new THREE.Data3DTexture(d, NX, NY, NX)); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  return d;
+};
+const noiseTex = () => {
+  if (corners) return corners; const t = (corners = new THREE.Data3DTexture(null, NX, NY, NX)); /* Only the graphics card keeps it. */ Object.defineProperty(t.image, 'data', { get: noise }); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 };
 /** Two random numbers for each cell of a grid, such as where in it a crack's cell has its middle. */
 let cells: THREE.DataTexture | null = null;

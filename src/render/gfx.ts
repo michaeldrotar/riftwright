@@ -22,11 +22,6 @@ const finish = (bloom: boolean) => new THREE.RawShaderMaterial({
     c.rgb=(c.rgb-.5)*1.05+.5;c.rgb*=1.-smoothstep(.1,.62,d)*uVig;c.rgb=mix(c.rgb,vec3(.75,.1,.05),smoothstep(.12,.5,d)*uHurt*.55);
     float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);c.rgb+=(n-.5)/200.;gl_FragColor=vec4(c.rgb,1.);}`,
 });
-/** A light's shadow map at half of three's usual depth and without most of the picture three draws beside it, which nothing looks at. */
-export function shadowMap(shadow: THREE.LightShadow, size: number) {
-  shadow.mapSize.set(size, size); const depth = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
-  shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: depth });
-}
 const ACROSS = new THREE.Vector2(1, 0), DOWN = new THREE.Vector2(0, 1);
 /** How the light in a picture is stored. */
 type Light = Required<Pick<THREE.RenderTargetOptions, 'format' | 'type'>>;
@@ -46,7 +41,7 @@ class Bloom extends UnrealBloomPass {
 }
 /** One renderer for the whole game; views hand it a scene and a camera. */
 export class Gfx {
-  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false; private stale = false; private light = FULL; /** How bright something has to be to glow. */ private glows = 1.05;
+  r: THREE.WebGLRenderer; quality: Quality = 'high'; private target!: THREE.WebGLRenderTarget; private bloom: Bloom | null = null; grade!: THREE.RawShaderMaterial; private quad = new FullScreenQuad(); w = 1; h = 1; pm: THREE.PMREMGenerator; private slow = 0; scale = 1; auto = true; private busy = false; private stale = false; private cast: THREE.LightShadow | null = null; private light = FULL; /** How bright something has to be to glow. */ private glows = 1.05;
   /** Only drawing straight to the canvas, past `render`, needs `depth` there. */
   constructor(public canvas: HTMLCanvasElement, depth = false) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, depth, powerPreference: 'high-performance', stencil: false }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05; this.r.info.autoReset = false; this.pm = new THREE.PMREMGenerator(this.r);
@@ -63,7 +58,7 @@ export class Gfx {
     this.target?.dispose(); this.bloom?.dispose(); this.grade?.dispose(); const low = this.quality === 'low';
     this.target = new THREE.WebGLRenderTarget(4, 4, { ...this.light, samples: low ? 0 : 4, resolveDepthBuffer: false }); this.bloom = low ? null : new Bloom(this.light, this.glows); this.grade = this.quad.material = finish(!low);
   }
-  setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.r.shadowMap.enabled = q !== 'low'; this.make(); this.resize(); }
+  setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.r.shadowMap.enabled = q !== 'low'; this.make(); this.shade(); this.resize(); }
   resize() { this.w = innerWidth; this.h = innerHeight; this.stale = true; }
   /** Sizing the canvas clears it, so it waits for the picture that fills it again. */
   private fit() { this.stale = false; const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' || !this.busy ? 1.5 : 1.25) * (this.busy ? this.scale : 1); this.r.setPixelRatio(pr); this.r.setSize(this.w, this.h, false); this.target.setSize(this.w * pr, this.h * pr); this.bloom?.setSize(this.w * pr, this.h * pr); this.trim(); }
@@ -71,6 +66,14 @@ export class Gfx {
   private trim() {
     if (!this.target.samples) return; const r = this.r, gl = r.getContext(); r.initRenderTarget(this.target); const { __webglFramebuffer: frame, __webglMultisampledFramebuffer: smoothed, __webglDepthbuffer: spare } = r.properties.get(this.target) as Record<string, WebGLFramebuffer | undefined>; if (!frame || !smoothed || !spare) return;
     r.state.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); gl.deleteRenderbuffer(spare); r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  /** Sets the light that casts the shadows on screen, and how sharp they are. */
+  shadow(cast: THREE.LightShadow, size: number) { cast.mapSize.set(size, size); cast.map = null; this.cast = cast; this.shade(); }
+  /** Gives that light a shadow map at half of three's usual depth, without the picture three draws beside it that nothing looks at. Low quality has no shadows. */
+  private shade() {
+    const shadow = this.cast; if (!shadow) return; if (this.quality === 'low') { shadow.map?.dispose(); shadow.map = null; return; } if (shadow.map) return; const size = shadow.mapSize.x, depth = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    const map = (shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: depth })), r = this.r, gl = r.getContext(); r.initRenderTarget(map);
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, (r.properties.get(map) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); gl.deleteTexture((r.properties.get(map.texture) as { __webglTexture: WebGLTexture }).__webglTexture); r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   /** Menus draw one mech, so even low quality can afford a sharp picture there. */
   work(busy: boolean) { if (busy !== this.busy) { this.busy = busy; this.resize(); } }

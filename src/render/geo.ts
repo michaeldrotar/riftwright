@@ -10,6 +10,8 @@ export const basePal: Pal = { s: '#8d9196', d: '#34363a', k: '#1a1a1c', w: '#d4d
 export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; smooth?: boolean; open?: boolean; anY?: number; skew?: number }
 
 const col = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
+/** Threes with a fourth number, as graphics cards want numbers of two bytes. */
+const fours = (from: number[], last: number, by = 1) => { const to: number[] = []; for (let i = 0; i < from.length; i += 3) to.push(from[i] * by, from[i + 1] * by, from[i + 2] * by, last); return to; };
 export class Geo {
   p: number[] = []; n: number[] = []; c: number[] = []; mt: number[] = []; an: number[] = [];
   spins: { geo: Geo; x: number; y: number; z: number; axis: 'x' | 'y' | 'z'; speed: number; kind: 'spin' | 'fire' }[] = [];
@@ -54,7 +56,7 @@ export class Geo {
   seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r1: number, r2: number, k = 'a', o: Opt = {}) { const n = o.seg ?? 5; const d = new THREE.Vector3(bx - ax, by - ay, bz - az).normalize(); const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), v = new THREE.Vector3().crossVectors(d, u); const pts: THREE.Vector3[] = [], idx: number[] = []; for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = j ? r2 : r1; pts.push(new THREE.Vector3(j ? bx : ax, j ? by : ay, j ? bz : az).addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r)); } for (let i = 0; i < n; i++) { const q = (i + 1) % n; idx.push(i, q, n + q, i, n + q, n + i); } for (let i = 1; i < n - 1; i++) { idx.push(0, i + 1, i); idx.push(n, n + i, n + i + 1); } if (this.mir < 0) { /* mirrored copies flip winding; handled in tris */ } this.tris(pts, idx, k, o, 0, 0, 0); return this; }
   /** Row of rivets or bolts for scale. */
   bolts(n: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r = 0.03, k = 'w') { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; this.box(r * 2, r * 2, r * 2, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, k, { ch: r * 0.6 }); } return this; }
-  build(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mt, 3)); g.setAttribute('aAnim', new THREE.Float32BufferAttribute(this.an, 3)); g.computeBoundingSphere(); return g; }
+  build(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Int16BufferAttribute(fours(this.n, 0, 32767), 4, true)); g.setAttribute('color', new THREE.Float16BufferAttribute(fours(this.c, 1), 4)); g.setAttribute('aMat', new THREE.Float16BufferAttribute(fours(this.mt, 0), 4)); if (this.an.some(Boolean)) g.setAttribute('aAnim', new THREE.Float32BufferAttribute(this.an, 3)); g.computeBoundingSphere(); return g; }
   get empty() { return !this.p.length; }
 }
 

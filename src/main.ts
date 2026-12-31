@@ -50,7 +50,7 @@ async function boot() {
   // A hidden page gets no frames, so a battle goes on by the clock there. It makes up for beats that come late, but not for the time that the computer or the page was asleep.
   let stop: (() => void) | null = null; const rest = () => { stop?.(); stop = null; };
   document.addEventListener('visibilitychange', () => { rest(); if (document.hidden && battle) stop = clock(() => { if (!battle || battle.paused) return rest(); const now = performance.now(), dt = Math.max(0, now - drew) / 1000; drew = now; if (dt < 10) battle.skip(dt); }, 50); });
-  G.wake = () => { changed = true; loop.wake(); }; addEventListener('resize', G.wake); document.addEventListener('visibilitychange', G.wake); view.addEventListener('webglcontextrestored', G.wake);
+  G.wake = () => { changed = true; loop.wake(); }; addEventListener('resize', G.wake); document.addEventListener('visibilitychange', G.wake); view.addEventListener('webglcontextrestored', () => { G.hangar.restore(); G.thumbs.rest(); G.wake(); });
   countLeaving(); loop.wake(); addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); startOnline(); (window as unknown as { game: unknown }).game = { G, get battle() { return battle; } };
 }
 boot().catch((e) => { report('game_error', { error: 'Could not start' }); console.error(e); document.getElementById('ui')!.innerHTML = '<div style="padding:4rem;font:18px sans-serif"><h1>Riftwright could not start</h1><p>It needs a browser with WebGL 2 and hardware acceleration turned on.</p></div>'; });
