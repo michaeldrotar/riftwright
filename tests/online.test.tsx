@@ -18,8 +18,9 @@ const wait = () => new Promise((r) => setTimeout(r, 60)); const text = () => doc
 const press = async (label: string) => { const b = [...document.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent!.includes(label)); expect(b, label).toBeTruthy(); b!.click(); await wait(); };
 
 beforeEach(async () => { localStorage.clear(); check.mockClear(); await startOnline(async () => shared); G.save = null; go('title'); render(<App />, document.body); await wait(); });
-const connect = (on: boolean) => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(on); dispatchEvent(new Event(on ? 'online' : 'offline')); };
-afterEach(() => { vi.restoreAllMocks(); tell({ signedIn: false, status: null }); render(null, document.body); document.body.innerHTML = ''; });
+/** The site answers, or nothing does. The browser only tells of it when it noticed. */
+const connect = (on: boolean, noticed = true) => { vi.stubGlobal('fetch', async () => { if (!on) throw new TypeError('No connection'); return new Response(); }); if (noticed) dispatchEvent(new Event(on ? 'online' : 'offline')); };
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); tell({ signedIn: false, status: null }); render(null, document.body); document.body.innerHTML = ''; });
 
 it('offers sign-in, and says so when it can’t load', async () => {
   expect(text()).toContain('Sign in to save your workshops online'); signIn.mockRejectedValueOnce(new Error('No connection')); await press('Sign in'); expect(text()).toContain('Sign-in didn’t load');
@@ -38,6 +39,14 @@ it('keeps trying while the connection comes back unnoticed', async () => {
 it('only counts the script as reached when every file it imports is', async () => {
   const files: Record<string, string> = { '/a/account.js': "import { b } from './b.js'", '/a/b.js': "import { c } from '../c.js'\nimport { a } from './account.js'" }; vi.stubGlobal('fetch', async (url: string) => { const t = files[new URL(url).pathname]; return new Response(t ?? '', { status: t === undefined ? 503 : 200 }); });
   try { await expect(reach('https://studio.test/a/account.js')).rejects.toThrow('c.js'); files['/c.js'] = 'export const c = 1'; await reach('https://studio.test/a/account.js'); } finally { vi.unstubAllGlobals(); }
+});
+
+it('notices Wi-Fi without internet, and saves online once there is some', async () => {
+  tell({ signedIn: true, status: 'saved' }); await wait(); expect(text()).toContain('saved online'); vi.useFakeTimers(); try {
+    connect(false, false); tell({ signedIn: true, status: 'offline' }); await vi.advanceTimersByTimeAsync(100); expect(text()).toContain('No connection to your account');
+    check.mockClear(); connect(true, false); await vi.advanceTimersByTimeAsync(60_000); expect(check).toHaveBeenCalled(); expect(text()).not.toContain('No connection');
+    connect(false); await vi.advanceTimersByTimeAsync(100); tell({ signedIn: true, status: 'saving' }); check.mockClear(); connect(true); await vi.advanceTimersByTimeAsync(60_000); expect(check).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });
 
 it('says what needs a connection instead of leaving for it', async () => {
@@ -77,6 +86,10 @@ it('tells the account which workshop is further along, and which are different o
   const s = workshop('Ada'), rich = { ...s, valor: 999, playtime: 999 }, further = { ...s, count: { ...s.count, runs: 1 } }, other = { ...s, created: s.created + 1 };
   expect(game.score(encode(rich))).toBe(game.score(encode(s))); expect(game.score(encode(further))).toBeGreaterThan(game.score(encode(s)));
   expect(game.started(encode(further))).toBe(game.started(encode(s))); expect(game.started(encode(other))).not.toBe(game.started(encode(s)));
+});
+
+it('shows what happened while the page was still starting', async () => {
+  render(null, document.body); render(<App />, document.body); tell({ signedIn: true, status: 'large' }); await wait(); expect(text()).toContain('too large to save online');
 });
 
 it('says why a workshop isn’t online, also for a reason it doesn’t know', async () => {

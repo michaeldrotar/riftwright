@@ -18,6 +18,11 @@ type Clash = { here: string; online: string; savedAt: number };
 export type Shared = { available: boolean; ACCOUNT_PAGE: string; openAccount(game: object, onChange: (s: { signedIn: boolean; status: Status }) => void): Account };
 
 let account: Account | null = null, page = '', later = false, /** The script couldn't be loaded, and is tried again. */ unreached = false;
+/** Whether the site answered when it was last asked, which finds Wi-Fi without internet too. The copy of the game never answers this. */
+let net = true;
+const probe = async () => { const now = await fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5_000) }).then(() => true, () => false); if (now !== net) { net = now; if (now) { online.failed = false; /* A second check would repeat a question that was put off. */ if (online.status !== 'saving' && online.status !== 'waiting') account?.check(); } refresh(); } return now; };
+/** Looks for the script and the connection, and goes on until both are there. */
+let look = async () => { };
 /** The studio's sign-in leaves this cookie while someone is signed in, so that is known without the script too. */
 const maySignedIn = () => /(^|; )__client_uat\w*=[1-9]/.test(document.cookie);
 export const online = { signedIn: false, status: null as Status, failed: false, /** Sends a change now, because it matters too much to wait for the script's timer. */ changed: () => { if (online.signedIn) account?.check(); },
@@ -26,22 +31,24 @@ export const online = { signedIn: false, status: null as Status, failed: false, 
 const idle = () => G.screen === 'title' && !G.modal;
 
 /** Fails unless a script and everything it imports can be reached. Safari never loads a script again once one of its files has failed, so this comes first. */
-export const reach = async (url: string, seen = new Set<string>()): Promise<void> => { if (seen.has(url)) return; seen.add(url); const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); await Promise.all(Array.from((await r.text()).matchAll(/\bfrom\s*['"](\.[^'"]+)['"]/g), (m) => reach(new URL(m[1], url).href, seen))); };
-/** Loads the script. What fails is tried again when the connection or the page is back, and now and then. From there on the script reconnects by itself. */
+export const reach = async (url: string, seen = new Set<string>()): Promise<void> => { if (seen.has(url)) return; seen.add(url); const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`${url}: ${r.status}`); await Promise.all(Array.from((await r.text()).matchAll(/\bfrom\s*['"](\.[^'"]+)['"]/g), (m) => reach(new URL(m[1], url).href, seen))); };
+/** Loads the script. What fails is tried again when the connection or the page is back, and now and then. */
 export async function startOnline(load: () => Promise<Shared> = async () => { await reach(SCRIPT); return import(/* @vite-ignore */ SCRIPT); }) {
-  let done = false, trying = false, failed = 0, timer = 0;
-  const start = async () => {
-    if (done || trying) return; trying = true; clearTimeout(timer);
-    try { openWith(await load()); done = true; unreached = false; } catch (e) { console.warn('Online saves are off for now:', e); unreached = true; online.signedIn = maySignedIn(); timer = window.setTimeout(start, Math.min(5 * 60_000, 5_000 * 2 ** failed++)); }
-    trying = false; refresh();
+  let done = false, failed = 0, timer = 0, looking: Promise<void> | null = null; online.signedIn = maySignedIn();
+  const once = async () => {
+    clearTimeout(timer); const probed = probe();
+    if (!done) try { openWith(await load()); done = true; unreached = false; refresh(); } catch (e) { console.warn('Online saves are off for now:', e); if (!unreached) { unreached = true; refresh(); } }
+    await probed; if (done && net) failed = 0; else timer = window.setTimeout(look, Math.min(60_000, 5_000 * 2 ** failed++));
   };
-  const back = () => { if (document.hidden) return; failed = 0; start(); };
-  addEventListener('online', () => { online.failed = false; refresh(); back(); }); addEventListener('offline', refresh); document.addEventListener('visibilitychange', back);
-  document.addEventListener('click', (e) => { if ((e.target as Element).closest('a[href]') && !connected('This page')) e.preventDefault(); });
-  await start();
+  look = () => looking ??= once().finally(() => { looking = null; });
+  const back = () => { if (!document.hidden) { failed = 0; look(); } };
+  for (const e of ['online', 'offline']) addEventListener(e, back); document.addEventListener('visibilitychange', back);
+  // A page that can't load would take the place of the game. Other tabs open at once, because browsers block those that come late.
+  document.addEventListener('click', async (e) => { const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || (a.target && net)) return; e.preventDefault(); if (await connected('This page') && !a.target) location.assign(a.href); });
+  await look();
 }
-/** Whether there is a connection. Without one, it says what needs it, because a page that can't load would take the place of the game. */
-export const connected = (what: string) => navigator.onLine || (modal(() => <div class="ask"><h2>You’re offline</h2><p>{what} needs an internet connection. You can keep playing without one.</p><Btn first onClick={() => modal(null)}>OK</Btn></div>), false);
+/** Says that something needs a connection when there is none. */
+export const connected = async (what: string) => { if (await probe()) return true; look(); modal(() => <div class="ask"><h2>You’re offline</h2><p>{what} needs an internet connection. You can keep playing without one.</p><Btn first onClick={() => modal(null)}>OK</Btn></div>); return false; };
 function openWith(shared: Shared) {
   if (!shared.available) return; page = shared.ACCOUNT_PAGE;
   account = shared.openAccount({
@@ -51,7 +58,7 @@ function openWith(shared: Shared) {
     describe, /** Time spent looking at the workshop is not worth asking about. */ progress: (text: string) => JSON.stringify({ ...JSON.parse(text), playtime: 0 }),
     // The account keeps a copy of a workshop when one with fewer runs, or another workshop, takes its place.
     score: (text: string) => decode(text)?.count.runs ?? 0, started: (text: string) => decode(text)?.created,
-  }, (s) => { Object.assign(online, s); refresh(); });
+  }, (s) => { Object.assign(online, s); refresh(); if (s.status === 'offline') look(); });
 }
 const describe = (text: string) => { const s = decode(text); return s ? `${s.callsign}, ${progress(s)}` : 'A workshop'; };
 
@@ -79,9 +86,10 @@ const SAYS: Record<Exclude<Status, null>, string> = {
   outdated: 'An online workshop needs a newer version of the game. Reload the page.', unreadable: 'A workshop can’t be opened, so it was left as it is.', large: 'A workshop is too large to save online. It is still saved here.',
 };
 export function Online() {
-  if (!account && !unreached) return null; const { signedIn, status, failed } = online;
-  if (!account || !navigator.onLine) return <div class="online"><p role="status">{signedIn ? 'No connection to your account. Your workshops are saved here, and go online by themselves once it’s back.' : 'No connection, so you can’t sign in right now. Your workshops are saved here.'}</p></div>;
-  const signIn = () => { online.failed = false; account!.signIn().catch(() => { online.failed = true; refresh(); }); };
+  useEffect(() => { look(); }, []);
+  if (!account && !unreached && net) return null; const { signedIn, status, failed } = online;
+  if (!account || !net) return <div class="online"><p role="status">{signedIn ? 'No connection to your account. Your workshops are saved here, and go online by themselves once it’s back.' : 'No connection, so you can’t sign in right now. Your workshops are saved here.'}</p></div>;
+  const signIn = async () => { if (!await connected('Signing in')) return; online.failed = false; account!.signIn().catch(() => { online.failed = true; refresh(); }); };
   if (!signedIn) return <div class="online"><p role="status">{failed ? 'Sign-in didn’t load. Your workshops are still saved here.' : account.usedBefore() ? 'You’re signed out. Your workshops are only being saved here.' : 'Sign in to save your workshops online and play on any device.'}</p><Btn onClick={signIn}>Sign in</Btn></div>;
   return <div class="online"><p role="status">{status && (SAYS[status] ?? SAYS.offline)}</p>{status === 'waiting' && <Btn onClick={() => { later = false; account!.check(); }}>Choose</Btn>}<a class="btn" href={page} onMouseOver={() => click('hover')}><span>Account</span></a></div>;
 }
