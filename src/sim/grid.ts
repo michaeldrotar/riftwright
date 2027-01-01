@@ -1,3 +1,4 @@
+import { dist, type Spot } from '../core/util';
 import { type GameMap, type Solid } from './map';
 
 const CELL = 4;
@@ -21,12 +22,12 @@ export class Obstacles {
     }
     if (p.x < -lim || p.x > lim || p.z < -lim || p.z > lim) { hit = true; p.x = Math.max(-lim, Math.min(lim, p.x)); p.z = Math.max(-lim, Math.min(lim, p.z)); } return hit;
   }
-  free(x: number, z: number, r: number) { const p = { x, z }; this.resolve(p, r); return Math.hypot(p.x - x, p.z - z) < 1e-3; }
+  free(at: Spot, r: number) { const p = { x: at.x, z: at.z }; this.resolve(p, r); return dist(p, at) < 1e-3; }
   /** Tall things stop shots and lines of sight: walls and buildings, not fences or crates. */
   private tall(s: Solid) { return s.kind === 'wall' || s.kind === 'struct'; }
   blocked(x: number, z: number) { for (const i of this.cells[this.c(z) * this.n + this.c(x)]) { if (this.gone.has(i)) continue; const s = this.map.solids[i]; if (this.tall(s) && (s.r ? Math.hypot(x - s.x, z - s.z) < s.r : Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd)) return i; } return -1; }
   /** Is there a clear line? `to` lets a building be shot at without blocking itself. */
-  clear(ax: number, az: number, bx: number, bz: number, to = -1) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.9); for (let i = 1; i < n; i++) { const k = i / n, b = this.blocked(ax + (bx - ax) * k, az + (bz - az) * k); if (b >= 0 && b !== to) return false; } return true; }
+  clear(a: Spot, b: Spot, to = -1) { const n = Math.ceil(dist(a, b) / 0.9); for (let i = 1; i < n; i++) { const k = i / n, s = this.blocked(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k); if (s >= 0 && s !== to) return false; } return true; }
 }
 
 /** Fine enough that a fence takes up cells of its own instead of hiding between two. */
@@ -35,27 +36,27 @@ export const NAV = 1;
 export class Nav {
   n: number; open: Uint8Array; private q: Int32Array;
   constructor(private map: GameMap, private obs: Obstacles) { this.n = Math.round((map.half * 2) / NAV); this.open = new Uint8Array(this.n * this.n); this.q = new Int32Array(this.n * this.n * 4); this.scan(); }
-  scan() { for (let i = 0; i < this.open.length; i++) this.open[i] = this.obs.free(this.wx(i % this.n), this.wx(Math.floor(i / this.n)), 0.8) ? 1 : 0; }
+  scan() { for (let i = 0; i < this.open.length; i++) this.open[i] = this.obs.free({ x: this.wx(i % this.n), z: this.wx(Math.floor(i / this.n)) }, 0.8) ? 1 : 0; }
   private wx(i: number) { return (i + 0.5) * NAV - this.map.half; }
-  cell(x: number, z: number) { const c = (v: number) => Math.max(0, Math.min(this.n - 1, Math.floor((v + this.map.half) / NAV))); return c(z) * this.n + c(x); }
+  cell({ x, z }: Spot) { const c = (v: number) => Math.max(0, Math.min(this.n - 1, Math.floor((v + this.map.half) / NAV))); return c(z) * this.n + c(x); }
   /** Distance field by breadth-first rings; 5 for a step, 7 for a diagonal. */
-  flow(x: number, z: number, out: Uint16Array, pad = 0): Uint16Array {
-    const { n, open, q } = this; out.fill(65535); let h = 0, t = 0; const c0 = this.cell(x, z), cx = c0 % n, cz = Math.floor(c0 / n), R = Math.ceil(pad / NAV); for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const X = cx + dx, Z = cz + dz; if (X < 0 || Z < 0 || X >= n || Z >= n) continue; out[Z * n + X] = 0; q[t++] = Z * n + X; }
+  flow(at: Spot, out: Uint16Array, pad = 0): Uint16Array {
+    const { n, open, q } = this; out.fill(65535); let h = 0, t = 0; const c0 = this.cell(at), cx = c0 % n, cz = Math.floor(c0 / n), R = Math.ceil(pad / NAV); for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const X = cx + dx, Z = cz + dz; if (X < 0 || Z < 0 || X >= n || Z >= n) continue; out[Z * n + X] = 0; q[t++] = Z * n + X; }
     while (h < t && t < q.length - 8) { const c = q[h++], d = out[c], x0 = c % n, z0 = (c - x0) / n; for (let k = 0; k < 8; k++) { const X = x0 + DX[k], Z = z0 + DZ[k]; if (X < 0 || Z < 0 || X >= n || Z >= n) continue; const j = Z * n + X; if (!open[j]) continue; if (k > 3 && (!open[z0 * n + X] || !open[Z * n + x0])) continue; const e = d + (k > 3 ? 7 : 5); if (e < out[j]) { out[j] = e; q[t++] = j; } } } return out;
   }
   /** Unit vector toward the ground a few cells downhill from a point; false when there is no way. */
-  dir(f: Uint16Array, x: number, z: number, out: { x: number; z: number }) {
-    const n = this.n; let c = this.cell(x, z), best = f[c], at = -1; for (let step = 0; step < 3; step++) { const x0 = c % n, z0 = (c - x0) / n; let to = -1; for (let k = 0; k < 8; k++) { const X = x0 + DX[k], Z = z0 + DZ[k]; if (X < 0 || Z < 0 || X >= n || Z >= n) continue; const v = f[Z * n + X]; if (v >= best || (k > 3 && (f[z0 * n + X] === 65535 || f[Z * n + x0] === 65535))) continue; best = v; to = Z * n + X; } if (to < 0) break; at = c = to; }
-    if (at < 0) return false; const dx = this.wx(at % n) - x, dz = this.wx(Math.floor(at / n)) - z, l = Math.hypot(dx, dz) || 1; out.x = dx / l; out.z = dz / l; return true;
+  dir(f: Uint16Array, from: Spot, out: Spot) {
+    const n = this.n; let c = this.cell(from), best = f[c], at = -1; for (let step = 0; step < 3; step++) { const x0 = c % n, z0 = (c - x0) / n; let to = -1; for (let k = 0; k < 8; k++) { const X = x0 + DX[k], Z = z0 + DZ[k]; if (X < 0 || Z < 0 || X >= n || Z >= n) continue; const v = f[Z * n + X]; if (v >= best || (k > 3 && (f[z0 * n + X] === 65535 || f[Z * n + x0] === 65535))) continue; best = v; to = Z * n + X; } if (to < 0) break; at = c = to; }
+    if (at < 0) return false; const dx = this.wx(at % n) - from.x, dz = this.wx(Math.floor(at / n)) - from.z, l = Math.hypot(dx, dz) || 1; out.x = dx / l; out.z = dz / l; return true;
   }
 }
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
 /** Units by 3 m cell, rebuilt every step. */
-export class Hash<T extends { x: number; z: number }> {
+export class Hash<T extends Spot> {
   private m = new Map<number, T[]>(); private pool: T[][] = [];
   clear() { for (const a of this.m.values()) { a.length = 0; this.pool.push(a); } this.m.clear(); }
   private k(x: number, z: number) { return (x + 512) * 1024 + z + 512; }
   add(t: T) { const k = this.k(Math.floor(t.x / 3), Math.floor(t.z / 3)); let a = this.m.get(k); if (!a) this.m.set(k, (a = this.pool.pop() ?? [])); a.push(t); }
-  each(x: number, z: number, r: number, fn: (t: T) => void) { const a = Math.floor((x - r) / 3), b = Math.floor((x + r) / 3), c = Math.floor((z - r) / 3), d = Math.floor((z + r) / 3); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const l = this.m.get(this.k(i, j)); if (l) for (let q = 0; q < l.length; q++) fn(l[q]); } }
+  each({ x, z }: Spot, r: number, fn: (t: T) => void) { const a = Math.floor((x - r) / 3), b = Math.floor((x + r) / 3), c = Math.floor((z - r) / 3), d = Math.floor((z + r) / 3); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const l = this.m.get(this.k(i, j)); if (l) for (let q = 0; q < l.length; q++) fn(l[q]); } }
 }

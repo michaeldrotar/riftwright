@@ -1,3 +1,4 @@
+import { course, type Spot } from '../core/util';
 import type { BossDef, BossPattern } from '../data/bosses';
 import type { DmgType, EnemyDef, Mat, Status } from '../data/types';
 import type { Arm } from './weapons';
@@ -19,7 +20,18 @@ export class Unit {
   arm: Arm | null = null; rate = 1; reach = 10; tag = '';
   /** Buildings: the solid they stand for. Foes: whether the way to the target is clear. */
   solid = -1; direct = false; /** Bosses: how far the body leans forward, and damage it can still take at full. */ tilt = 0; guard = 0; aux2 = 0; aux3 = 0; stomp = false;
-  constructor(public kind: Kind, x: number, z: number) { this.x = this.px = x; this.z = this.pz = z; }
+  constructor(public kind: Kind, at: Spot, o: Partial<Unit> = {}) { this.place(at); Object.assign(this, o); this.max = o.max ?? this.hp; }
+  /** Puts it somewhere without it moving there. */
+  place(at: Spot) { this.x = this.px = at.x; this.z = this.pz = at.z; }
+  move(dt: number) { this.x += this.vx * dt; this.z += this.vz * dt; }
+  /** Moves, after bringing its speed a share `k` closer to the wanted one. */
+  steer(vx: number, vz: number, k: number, dt: number) { this.vx += (vx - this.vx) * k; this.vz += (vz - this.vz) * k; this.move(dt); }
+  /** Throws it away from a spot. */
+  shove(from: Spot, f: number) { const c = course(from, this); this.kx += c.x * f; this.kz += c.z * f; }
+  /** Where it will be in a moment if it keeps going. */
+  soon(t: number): Spot { return { x: this.x + this.vx * t, z: this.z + this.vz * t }; }
+  /** Can it be seen and hurt right now? */
+  get open() { return !this.dead && this.vis > 0 && this.invuln <= 0; }
 }
 export interface HitOpt { dt: DmgType; arm?: Arm | null; crit?: number; melee?: boolean; status?: Status; amt?: number; knock?: number; kx?: number; kz?: number; stun?: number; freeze?: number; leech?: number; raise?: number; execute?: number; nth?: boolean; /** Follow-up damage that must not set off more follow-ups. */ quiet?: boolean; ally?: Unit | null; blast?: boolean; /** Damage from an explosion a kill set off: its own kills do not explode. */ bang?: boolean }
 export interface Shot {
