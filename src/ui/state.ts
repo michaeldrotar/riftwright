@@ -17,7 +17,7 @@ export const G = {
 };
 const subs = new Set<() => void>();
 export const refresh = () => { G.wake(); for (const f of subs) f(); };
-export const useG = () => { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []); return G; };
+export const useG = () => { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); /* Something may have changed before this could listen. */ f(); return () => { subs.delete(f); }; }, []); return G; };
 /** Stores the open workshop. Gives false when it had to close instead, because something else has changed it. */
 export const persist = () => { const s = G.save; if (!s) return true; if (outdated(s)) { G.onOutdated(s); return false; } if (!storeSave(s)) G.saveWarn = true; return true; };
 /** Runs a change on the save, stores it and redraws. */

@@ -1,2 +1,2 @@
-/** Tests never reach other sites. Whatever the game asks of one stays unanswered. */
-globalThis.fetch = () => new Promise(() => { });
+/** Tests never reach other sites. The game's own site answers, and whatever it asks of another stays unanswered. */
+globalThis.fetch = async (url) => url === '/' ? new Response() : new Promise(() => { });

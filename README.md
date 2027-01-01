@@ -9,7 +9,7 @@ npm install
 npm run dev    # http://localhost:5290/play
 ```
 
-`npm run build` writes the site to `dist`. `npm start` previews that build at the local address above. [stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [riftwright.stayputgames.com](https://riftwright.stayputgames.com) every night. The homepage is at `/` and the game is at [`/play`](https://riftwright.stayputgames.com/play).
+`npm run build` writes the site to `dist`. `npm start` previews that build at the local address above. [stay-put-games](https://github.com/michaeldrotar/stay-put-games#publishing) publishes `main` to [riftwright.stayputgames.com](https://riftwright.stayputgames.com) every night. The homepage is at `/` and the game is at [`/play`](https://riftwright.stayputgames.com/play), which also opens and plays without internet after one visit, from the [copy that Stubworks keeps](https://github.com/michaeldrotar/stubworks#play-without-internet) in the browser.
 
 ## Controls
 
