@@ -5,23 +5,29 @@ import type { Fx } from '../sim/unit';
 import type { World } from '../sim/world';
 import { QUEST_ICON, glyph, known, type Minimap } from './minimap';
 
-interface Num { x: number; y: number; z: number; t: number; life: number; v: number; text: string; c: string; s: number; vx: number; pop: number; key: string }
+interface Num { x: number; y: number; z: number; t: number; life: number; v: number; text: string; c: string; s: number; vx: number; pop: number; key: string; /** Its picture: the outline above, the letters below. */ pic?: HTMLCanvasElement }
 const at = { x: 0, y: 0 };
 /** Everything drawn flat over the battlefield: damage numbers, hull bars and pointers to what is off screen. */
 export class Overlay {
-  private c: CanvasRenderingContext2D; private nums: Num[] = []; private dpr = 1; private rem = 14;
-  constructor(private cv: HTMLCanvasElement, private w: World, private v: BattleView, private map: Minimap) { this.c = cv.getContext('2d')!; }
+  private c: CanvasRenderingContext2D; private nums: Num[] = []; private spare: HTMLCanvasElement[] = []; /** How big the numbers in `nums` are written. 0 has them written again. */ private dpr = 0; private rem = 14;
+  constructor(private cv: HTMLCanvasElement, private w: World, private v: BattleView, private map: Minimap) { this.c = cv.getContext('2d')!; document.fonts.load("700 20px 'Barlow Condensed'").then(() => { this.dpr = 0; }, () => { }); }
   num(f: Extract<Fx, { k: 'num' }>) {
-    const me = f.dt === 'player'; const key = f.crit || me ? '' : `${f.dt}${Math.round(f.x / 1.6)},${Math.round(f.z / 1.6)}`; if (key) { const o = this.nums.find((n) => n.key === key && n.t < 0.28); if (o) { o.v += f.v; o.text = fmt(o.v); o.pop = 1; o.s = this.size(o.v); return; } }
-    if (this.nums.length > 90) this.nums.shift(); this.nums.push({ x: f.x, y: f.y + 0.6, z: f.z, t: 0, life: me ? 0.9 : f.crit ? 0.8 : 0.6, v: f.v, text: (f.dt === 'heal' ? '+' : me ? '−' : '') + fmt(Math.max(1, f.v)), c: me ? '#ff6a55' : f.crit ? '#fff2a8' : (DCOL[f.dt] ?? '#fff'), s: this.size(f.v) * (me ? 1.5 : f.crit ? 1.45 : 1), vx: (Math.random() - 0.5) * 1.6, pop: 1, key });
+    const me = f.dt === 'player'; const key = f.crit || me ? '' : `${f.dt}${Math.round(f.x / 1.6)},${Math.round(f.z / 1.6)}`; if (key) { const o = this.nums.find((n) => n.key === key && n.t < 0.28); if (o) { o.v += f.v; o.text = fmt(o.v); o.pop = 1; o.s = this.size(o.v); this.free(o); return; } }
+    if (this.nums.length > 90) this.free(this.nums.shift()!); this.nums.push({ x: f.x, y: f.y + 0.6, z: f.z, t: 0, life: me ? 0.9 : f.crit ? 0.8 : 0.6, v: f.v, text: (f.dt === 'heal' ? '+' : me ? '−' : '') + fmt(Math.max(1, f.v)), c: me ? '#ff6a55' : f.crit ? '#fff2a8' : (DCOL[f.dt] ?? '#fff'), s: this.size(f.v) * (me ? 1.5 : f.crit ? 1.45 : 1), vx: (Math.random() - 0.5) * 1.6, pop: 1, key });
   }
-  clear() { this.nums.length = 0; }
+  clear() { for (const n of this.nums) this.free(n); this.nums.length = 0; }
+  private free(n: Num) { if (n.pic) this.spare.push(n.pic); n.pic = undefined; }
+  /** Writing is slow, so a number is written once and its picture is drawn from then on. `willReadFrequently` keeps something this small off the graphics card until it is drawn. */
+  private write(n: Num, s: number) {
+    const cv = this.spare.pop() ?? document.createElement('canvas'), c = cv.getContext('2d', { willReadFrequently: true })!, k = this.dpr, font = `700 ${s.toFixed(1)}px 'Barlow Condensed'`; c.font = font; const w = 2 * Math.ceil((c.measureText(n.text).width / 2 + s * 0.3) * k), h = 2 * Math.ceil(s * 0.75 * k); cv.width = w; cv.height = h * 2;
+    c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = s * 0.22; c.strokeStyle = '#12110e'; c.fillStyle = n.c; c.setTransform(k, 0, 0, k, w / 2, h / 2); c.strokeText(n.text, 0, 0); c.setTransform(k, 0, 0, k, w / 2, h * 1.5); c.fillText(n.text, 0, 0); return (n.pic = cv);
+  }
   private size(v: number) { return 1 + clamp(Math.log10(1 + v) * 0.16, 0, 0.55); }
   text(x: number, z: number, text: string, c: string) { this.nums.push({ x, y: 3, z, t: 0, life: 0.9, v: 0, text, c, s: 1.35, vx: 0, pop: 1, key: '' }); }
   draw(dt: number, al: number) {
-    const { cv, c, v, w } = this, W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); } if (this.dpr !== dpr || c.font.length < 9) this.dpr = dpr; this.rem = parseFloat(document.documentElement.style.fontSize) || 14; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); if (w.over) return void (this.nums.length = 0);
-    this.bars(al); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    for (const n of this.nums) { n.t += dt; n.pop = Math.max(0, n.pop - dt * 7); const k = n.t / n.life; if (!v.project(n.x + n.vx * n.t, n.y + 2.2 * (1 - (1 - k) * (1 - k)), n.z, at)) continue; const s = n.s * this.rem * (1 + n.pop * 0.35); c.font = `700 ${s.toFixed(1)}px 'Barlow Condensed'`; c.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1; c.lineWidth = s * 0.22; c.strokeStyle = '#12110e'; c.strokeText(n.text, at.x, at.y); c.fillStyle = n.c; c.fillText(n.text, at.x, at.y); } c.globalAlpha = 1; this.nums = this.nums.filter((n) => n.t < n.life); this.pointers(W, H);
+    const { cv, c, v, w } = this, W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); } const rem = parseFloat(document.documentElement.style.fontSize) || 14; if (dpr !== this.dpr || rem !== this.rem) for (const n of this.nums) this.free(n); this.dpr = dpr; this.rem = rem; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); if (w.over) return this.clear();
+    this.bars(al); c.setTransform(1, 0, 0, 1, 0, 0);
+    for (const n of this.nums) { n.t += dt; n.pop = Math.max(0, n.pop - dt * 7); const k = n.t / n.life; if (!v.project(n.x + n.vx * n.t, n.y + 2.2 * (1 - (1 - k) * (1 - k)), n.z, at)) continue; const p = n.pic ?? this.write(n, n.s * this.rem), h = p.height / 2, q = 1 + n.pop * 0.35, X = Math.round(at.x * dpr) - (p.width / 2) * q, Y = Math.round(at.y * dpr) - (h / 2) * q; c.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1; for (const y of [0, h]) c.drawImage(p, 0, y, p.width, h, X, Y, p.width * q, h * q); } c.globalAlpha = 1; c.setTransform(dpr, 0, 0, dpr, 0, 0); this.nums = this.nums.filter((n) => n.t < n.life || this.free(n)); this.pointers(W, H);
   }
   private bar(x: number, y: number, z: number, wide: number, f: number, color: string, shield = 0) { if (!this.v.project(x, y, z, at)) return; const c = this.c, h = 5, l = at.x - wide / 2; c.fillStyle = '#12110e'; c.fillRect(l - 1.5, at.y - 1.5, wide + 3, h + 3); c.fillStyle = color; c.fillRect(l, at.y, wide * clamp(f), h); if (shield > 0) { c.fillStyle = DCOL.shield; c.fillRect(l, at.y, wide * clamp(shield), 2); } }
   private bars(al: number) {
