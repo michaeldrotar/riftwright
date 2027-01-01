@@ -44,10 +44,10 @@ function enter(s: Fight, { World, Bot, SAMPLES, sampleMech, newSave, STARTERS, P
     const want = s.near + (boss ? boss.r : 0), dist = Math.hypot(cx - me.x, cz - me.z) || 1, pull = Math.max(-1.6, Math.min(1.6, (dist - want) * 0.5)); let best = -1e9, bx = 0, bz = 0
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); let v = (x * on.x + z * on.z) * 1.5 + ((x * (cx - me.x) + z * (cz - me.z)) / dist) * pull
-      for (const [d, k2] of [[1.6, 6], [3.5, 3], [6, 1.5], [9, 0.7]]) if (!run.obs.free(me.x + x * d, me.z + z * d, me.r + 0.7)) v -= k2
-      if (!run.obs.free(me.x + x * 3, me.z + z * 3 + 3.5, me.r)) v -= 0.8 // walls just south hide the mech
+      for (const [d, k2] of [[1.6, 6], [3.5, 3], [6, 1.5], [9, 0.7]]) if (!run.obs.free({ x: me.x + x * d, z: me.z + z * d }, me.r + 0.7)) v -= k2
+      if (!run.obs.free({ x: me.x + x * 3, z: me.z + z * 3 + 3.5 }, me.r)) v -= 0.8 // walls just south hide the mech
       for (const p of D.portals) { const d = Math.hypot(p.x - me.x - x * 3.5, p.z - me.z - z * 3.5); if (d < 10) v -= (10 - d) * 0.5 }
-      let press = 0; run.foes.each(me.x + x * 2.8, me.z + z * 2.8, 4, (u: any) => { const d = Math.hypot(u.x - me.x - x * 2.8, u.z - me.z - z * 2.8) - u.r - me.r; if (!u.dead && d < 1.4) press += u.big ? 1.2 : 0.3 }); v -= Math.min(4, press)
+      let press = 0; run.foes.each({ x: me.x + x * 2.8, z: me.z + z * 2.8 }, 4, (u: any) => { const d = Math.hypot(u.x - me.x - x * 2.8, u.z - me.z - z * 2.8) - u.r - me.r; if (!u.dead && d < 1.4) press += u.big ? 1.2 : 0.3 }); v -= Math.min(4, press)
       if (v > best) { best = v; bx = x; bz = z }
     }
     go.x = bx; go.z = bz
@@ -66,7 +66,7 @@ async function find(s: Fight) {
   while (run.t < t0 + 50 && !run.over) {
     play(); const boss = run.dir.boss
     log.push([me.x, me.z, run.units.filter((u: any) => u.team === 1 && !u.dead && u.vis > 0 && near(u)).length, run.fx.filter((f: any) => f.k === 'die' && near(f)).length, run.fx.filter((f: any) => f.k === 'hurt').length,
-      run.dir.portals.some((p: any) => Math.hypot(p.x - me.x, p.z - me.z) < 7) || !run.obs.free(me.x, me.z + 3.5, me.r) ? 1 : 0, Math.hypot(me.vx, me.vz) < 2.5 ? 1 : 0, boss && !boss.dead && boss.vis > 0 && near(boss) ? 1 : 0]); run.fx.length = 0
+      run.dir.portals.some((p: any) => Math.hypot(p.x - me.x, p.z - me.z) < 7) || !run.obs.free({ x: me.x, z: me.z + 3.5 }, me.r) ? 1 : 0, Math.hypot(me.vx, me.vz) < 2.5 ? 1 : 0, boss && !boss.dead && boss.vis > 0 && near(boss) ? 1 : 0]); run.fx.length = 0
   }
   const len = Math.round(s.secs * 60), at: { after: number; score: number; say: string }[] = []
   for (let i = 20 * 60; i + len < log.length; i += 15) {

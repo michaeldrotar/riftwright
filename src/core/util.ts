@@ -40,10 +40,18 @@ export const angDiff = (a: number, b: number) => {
   return d;
 };
 export const turn = (a: number, b: number, max: number) => a + clamp(angDiff(a, b), -max, max);
-type Spot = { x: number; z: number };
+export type Spot = { x: number; z: number };
 export const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 /** The direction from one spot to another. */
 export const toward = (from: Spot, to: Spot) => Math.atan2(to.x - from.x, to.z - from.z);
+/** The same as a step of length one. */
+export const course = (from: Spot, to: Spot): Spot => { const l = dist(from, to) || 1; return { x: (to.x - from.x) / l, z: (to.z - from.z) / l }; };
+/** How far along a line from a spot something is, and how far to the side of it. */
+export const along = (from: Spot, ang: number, to: Spot): [number, number] => { const s = Math.sin(ang), c = Math.cos(ang), dx = to.x - from.x, dz = to.z - from.z; return [dx * s + dz * c, Math.abs(dx * c - dz * s)]; };
+/** Does a fan from a spot touch something round? */
+export const inFan = (from: Spot, ang: number, arc: number, len: number, to: Spot & { r: number }) => { const d = dist(to, from); return d - to.r <= len && (arc >= 6.2 || Math.abs(angDiff(ang, toward(from, to))) < arc / 2 + Math.atan2(to.r, d)); };
+/** The spot a distance away from another in a direction. */
+export const ahead = (from: Spot, ang: number, d: number): Spot => ({ x: from.x + Math.sin(ang) * d, z: from.z + Math.cos(ang) * d });
 export const fmt = (n: number) => {
   const a = Math.abs(n);
   if (a >= 1e6) return +(n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';

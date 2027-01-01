@@ -14,12 +14,13 @@ import { PICKUP, World, idle, type Input } from '../src/sim/world';
 const run = (map = 'farm', kit = 0) => { const s = newSave(1, STARTERS[kit], 'Test'); return new World(activeMech(s), s, { map, threat: 1, seed: 7 }); };
 /** A run with no portals, so only what a test puts there can happen. */
 const quiet = (kit = 0) => { const w = run('farm', kit); w.dir.step = () => { }; w.arms.length = 0; return w; };
+const east = (w: World, d: number) => ({ x: w.me.x + d, z: w.me.z });
 const go = (w: World, secs: number, i: Partial<Input> = {}) => { for (let n = 0; n < secs * 60; n++) w.step({ ...idle(), ...i }); };
 
 describe.each(MAPS.map((m) => [m.name, m.id]))('%s', (_, id) => {
   it.each([1, 2, 3, 4, 5, 6])('has a way from every portal and quest site to the base (seed %i)', (seed) => {
     const s = newSave(1, STARTERS[0], 'Test'), w = new World(activeMech(s), s, { map: id, threat: 1, seed }); expect(w.map.portals.length).toBeGreaterThan(2);
-    for (const p of [...w.map.portals, ...w.map.sites]) expect(w.nav.dir(w.toBase, p.x, p.z, { x: 0, z: 0 }), `${p.x},${p.z}`).toBe(true);
+    for (const p of [...w.map.portals, ...w.map.sites]) expect(w.nav.dir(w.toBase, p, { x: 0, z: 0 }), `${p.x},${p.z}`).toBe(true);
   });
 });
 it('keeps your farm the same every time, and shuffles the jungle', () => {
@@ -33,14 +34,14 @@ describe('collision', () => {
 });
 
 describe('aliens', () => {
-  const attack = (dodge: boolean) => { const w = quiet(), me = w.me; w.foe('husk', me.x + 1.8, me.z, {}); let saw = false; for (let n = 0; n < 240 && me.hp === me.max; n++) { const u = w.units.find((q) => q.kind === 'foe')!; if (u.wind > 0) saw = true; w.step({ ...idle(), mx: saw && dodge ? -1 : 0 }); if (saw && dodge && u.wind <= 0) break; } return { saw, hurt: me.max - me.hp }; };
+  const attack = (dodge: boolean) => { const w = quiet(), me = w.me; w.foe('husk', east(w, 1.8)); let saw = false; for (let n = 0; n < 240 && me.hp === me.max; n++) { const u = w.units.find((q) => q.kind === 'foe')!; if (u.wind > 0) saw = true; w.step({ ...idle(), mx: saw && dodge ? -1 : 0 }); if (saw && dodge && u.wind <= 0) break; } return { saw, hurt: me.max - me.hp }; };
   it('wind up, then hit a mech that stays', () => { const r = attack(false); expect(r.saw).toBe(true); expect(r.hurt).toBeGreaterThan(0); });
   it('miss a mech that walks away in time', () => { const r = attack(true); expect(r.saw).toBe(true); expect(r.hurt).toBe(0); });
-  it('do no harm by touch alone', () => { const w = quiet(), me = w.me; const u = w.foe('husk', me.x + 1, me.z, {}); u.cd = 1e9; go(w, 2); expect(me.hp).toBe(me.max); });
+  it('do no harm by touch alone', () => { const w = quiet(), me = w.me; const u = w.foe('husk', east(w, 1)); u.cd = 1e9; go(w, 2); expect(me.hp).toBe(me.max); });
 });
 
 describe('finding a way', () => {
-  it('leads an alien around a fence to the mech, not into it', () => { const w = quiet(), me = w.me; for (let i = -4; i <= 4; i++) w.map.solids.push({ id: 'fence', kind: 'fence', x: me.x + 6, z: me.z + i * 2, hw: 0.15, hd: 1, r: 0, h: 1, rot: 0, v: 0 }); w.obs = new Obstacles(w.map); w.nav = new Nav(w.map, w.obs); const u = w.foe('husk', me.x + 9, me.z, {}); u.cd = 1e9; go(w, 9); expect(Math.hypot(u.x - me.x, u.z - me.z)).toBeLessThan(3); });
+  it('leads an alien around a fence to the mech, not into it', () => { const w = quiet(), me = w.me; for (let i = -4; i <= 4; i++) w.map.solids.push({ id: 'fence', kind: 'fence', x: me.x + 6, z: me.z + i * 2, hw: 0.15, hd: 1, r: 0, h: 1, rot: 0, v: 0 }); w.obs = new Obstacles(w.map); w.nav = new Nav(w.map, w.obs); const u = w.foe('husk', east(w, 9)); u.cd = 1e9; go(w, 9); expect(Math.hypot(u.x - me.x, u.z - me.z)).toBeLessThan(3); });
 });
 
 describe('upgrades', () => {
@@ -62,30 +63,30 @@ describe('major upgrades', () => {
   });
   it('make drones built to dive blow up a crowd', () => {
     const s = newSave(1, STARTERS[2], 'Test'), w = new World(activeMech(s), s, { map: 'farm', threat: 1, seed: 3 }); w.dir.step = () => { }; w.arms = w.arms.filter((a) => a.part === 'dronebay'); const a = w.arms[0]; a.take(PARTS.dronebay.specials!.find((x) => x.name === 'Dive Bombers')!);
-    const crowd = [0, 1, 2].map((i) => { const u = w.foe('husk', w.me.x + 9 + i * 0.8, w.me.z, {}); u.hp = u.max = 1e5; u.speed = 0; return u; }); let most = 0; for (let n = 0; n < 900; n++) { const hp = crowd.map((u) => u.hp); w.step(idle()); most = Math.max(most, crowd.filter((u, i) => hp[i] - u.hp > w.dmgOf(a) * 4).length); } expect(most).toBeGreaterThan(1);
+    const crowd = [0, 1, 2].map((i) => { const u = w.foe('husk', east(w, 9 + i * 0.8)); u.hp = u.max = 1e5; u.speed = 0; return u; }); let most = 0; for (let n = 0; n < 900; n++) { const hp = crowd.map((u) => u.hp); w.step(idle()); most = Math.max(most, crowd.filter((u, i) => hp[i] - u.hp > w.dmgOf(a) * 4).length); } expect(most).toBeGreaterThan(1);
   });
   it('answer a finished quest with powers for the mech itself', () => { const w = quiet(); w.draft.power(); go(w, 0.5); expect(w.draft.offer!.cards.map((c) => c.type)).toEqual(['power', 'power', 'power']); w.step({ ...idle(), pick: 2 }); expect(w.draft.powers).toHaveLength(1); });
 });
 
 describe('abilities', () => {
-  it('that come with a weapon hit with its upgrades', () => { const hurt = (bonus: number) => { const s = newSave(1, STARTERS[1], 'Test'), w = new World(activeMech(s), s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; const k = w.abs.findIndex((a) => a.arm), a = w.abs[k].arm!; a.add('dmg', bonus); w.arms = []; const u = w.foe('husk', w.me.x + 2, w.me.z, {}); u.hp = u.max = 1e6; u.speed = 0; go(w, 0.05); useAbility(w, k); go(w, 0.5); return 1e6 - u.hp; }; expect(hurt(0)).toBeGreaterThan(0); expect(hurt(3)).toBeGreaterThan(hurt(0) * 1.5); });
-  it('Brace makes the mech take less and deal more', () => { const w = quiet(), u = w.foe('husk', w.me.x + 30, w.me.z, {}); u.hp = u.max = 1e6; const deal = () => w.hit(u, 100, { dt: 'kin', quiet: true }), take = () => { const h = w.me.hp; w.hurtMe(20, undefined, true); return h - w.me.hp; }; const a = deal(), b = take(); w.addBuff('brace', 6); expect(deal()).toBeGreaterThan(a); expect(take()).toBeLessThan(b); });
+  it('that come with a weapon hit with its upgrades', () => { const hurt = (bonus: number) => { const s = newSave(1, STARTERS[1], 'Test'), w = new World(activeMech(s), s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; const k = w.abs.findIndex((a) => a.arm), a = w.abs[k].arm!; a.add('dmg', bonus); w.arms = []; const u = w.foe('husk', east(w, 2)); u.hp = u.max = 1e6; u.speed = 0; go(w, 0.05); useAbility(w, k); go(w, 0.5); return 1e6 - u.hp; }; expect(hurt(0)).toBeGreaterThan(0); expect(hurt(3)).toBeGreaterThan(hurt(0) * 1.5); });
+  it('Brace makes the mech take less and deal more', () => { const w = quiet(), u = w.foe('husk', east(w, 30)); u.hp = u.max = 1e6; const deal = () => w.hit(u, 100, { dt: 'kin', quiet: true }), take = () => { const h = w.me.hp; w.hurtMe(20, undefined, true); return h - w.me.hp; }; const a = deal(), b = take(); w.addBuff('brace', 6); expect(deal()).toBeGreaterThan(a); expect(take()).toBeLessThan(b); });
 });
 
 describe('salvage', () => {
-  const lies = (d: number, secs = 8) => { const w = quiet(); w.drop('xp', w.me.x + PICKUP * (1 + w.st.magnet) + d, w.me.z, 1); go(w, secs); return w.draft.xp; };
+  const lies = (d: number, secs = 8) => { const w = quiet(); w.drop('xp', east(w, PICKUP * (1 + w.st.magnet) + d), 1); go(w, secs); return w.draft.xp; };
   it('waits for the mech to come close', () => { expect(lies(0.5)).toBe(0); expect(lies(-0.5)).toBe(1); });
-  it('all comes at once with a magnet', () => { const w = quiet(); w.drop('xp', w.me.x + 30, w.me.z, 1); w.drop('magnet', w.me.x + 1, w.me.z, 1); go(w, 4); expect(w.draft.xp).toBe(1); });
+  it('all comes at once with a magnet', () => { const w = quiet(); w.drop('xp', east(w, 30), 1); w.drop('magnet', east(w, 1), 1); go(w, 4); expect(w.draft.xp).toBe(1); });
 });
 
 describe('weapons', () => {
-  it('blades reach an enemy pressed up against the mech', () => { const s = newSave(1, STARTERS[0], 'Test'), m = newMech('bulwark', 'x'); m.parts.shoL = makePart('bladehalo'); const w = new World(m, s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; const u = w.foe('husk', w.me.x + 1.4, w.me.z, {}); u.hp = u.max = 1e6; u.speed = 0; go(w, 4); expect(u.hp).toBeLessThan(1e6); });
-  it('count twice when two of the same are mounted', () => { const s = newSave(1, STARTERS[0], 'Test'), m = newMech('bulwark', 'x'); m.parts.shoL = makePart('bladehalo'); m.parts.shoR = makePart('bladehalo'); const w = new World(m, s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; for (let i = 0; i < 4; i++) { const u = w.foe('husk', w.me.x + 4.4, w.me.z, {}); u.hp = u.max = 1e6; u.speed = 0; } go(w, 3); expect(w.arms.every((a) => a.dealt > 0)).toBe(true); });
+  it('blades reach an enemy pressed up against the mech', () => { const s = newSave(1, STARTERS[0], 'Test'), m = newMech('bulwark', 'x'); m.parts.shoL = makePart('bladehalo'); const w = new World(m, s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; const u = w.foe('husk', east(w, 1.4)); u.hp = u.max = 1e6; u.speed = 0; go(w, 4); expect(u.hp).toBeLessThan(1e6); });
+  it('count twice when two of the same are mounted', () => { const s = newSave(1, STARTERS[0], 'Test'), m = newMech('bulwark', 'x'); m.parts.shoL = makePart('bladehalo'); m.parts.shoR = makePart('bladehalo'); const w = new World(m, s, { map: 'farm', threat: 1, seed: 1 }); w.dir.step = () => { }; for (let i = 0; i < 4; i++) { const u = w.foe('husk', east(w, 4.4)); u.hp = u.max = 1e6; u.speed = 0; } go(w, 3); expect(w.arms.every((a) => a.dealt > 0)).toBe(true); });
 });
 
 describe('quests', () => {
   it('count a singer that was won over instead of killed', () => { const w = quiet(); w.dir.begin('ritual', { x: w.me.x + 6, z: w.me.z }); const q = w.dir.quest!; w.abs.push(makeSlotted({ id: 'dominate', slot: 'x', pow: 1, tags: [], icon: '' }, 0)); go(w, 0.1); expect(useAbility(w, w.abs.length - 1)).toBe(true); expect(q.done).toBe(1); });
-  it('never let a champion leave the ground it stomps on', () => { const w = quiet(); w.me.max = w.me.hp = 1e9; const u = w.foe('stalker', w.me.x + 5, w.me.z, { elite: true }); u.tag = 'champion'; u.hp = u.max = 1e9; let top = 0; for (let i = 0; i < 1800; i++) { w.step(idle()); w.me.hp = w.me.max; top = Math.max(top, Math.hypot(u.x - u.px, u.z - u.pz) * 60); } expect(top).toBeLessThan(60); });
+  it('never let a champion leave the ground it stomps on', () => { const w = quiet(); w.me.max = w.me.hp = 1e9; const u = w.foe('stalker', east(w, 5), { elite: true }); u.tag = 'champion'; u.hp = u.max = 1e9; let top = 0; for (let i = 0; i < 1800; i++) { w.step(idle()); w.me.hp = w.me.max; top = Math.max(top, Math.hypot(u.x - u.px, u.z - u.pz) * 60); } expect(top).toBeLessThan(60); });
 });
 
 describe('bosses', () => {
@@ -112,7 +113,7 @@ describe('weapons in the field', () => {
 
 describe('the end of a run', () => {
   it('stays a loss when the boss dies right after the mech', () => { const w = run(); w.arms.length = 0; w.t = 1199.9; go(w, 4); w.hurtMe(1e9); expect(w.over).toBe('dead'); w.dir.bossDown(w.dir.boss!); expect(w.over).toBe('dead'); });
-  it('comes when the mech goes down', () => { const w = quiet(); w.strike(w.units.find((u) => u.team === 1) ?? new Unit('foe', 0, 0), w.me, 1e6); go(w, 0.1); expect(w.over).toBe('dead'); });
+  it('comes when the mech goes down', () => { const w = quiet(); w.strike(w.units.find((u) => u.team === 1) ?? new Unit('foe', w.me), w.me, 1e6); go(w, 0.1); expect(w.over).toBe('dead'); });
   it('does not come from anything that happens to the base', () => { const w = quiet(); w.hurtAlly(w.base, 1e9); go(w, 0.1); expect(w.over).toBe(''); });
   it('is a win once the boss is dead', () => { const w = run(); w.t = 1199.9; w.arms.length = 0; go(w, 4); expect(w.dir.boss).toBeTruthy(); for (let i = 0; i < 40 && !w.over; i++) { w.dir.boss!.hp = 1; w.hit(w.dir.boss!, 1e9, { dt: 'kin' }); go(w, 0.5); w.me.hp = w.me.max; } expect(w.over).toBe('won'); });
 });

@@ -123,4 +123,4 @@ export function makeMap(id: string, seed: number): GameMap {
   m.decor = m.decor.filter((d) => d.id === 'crop' || !m.solids.some((s) => (s.r ? dist(s, d) < s.r + 0.4 : Math.abs(s.x - d.x) < s.hw + 0.4 && Math.abs(s.z - d.z) < s.hd + 0.4)));
   return m;
 }
-export const terrainAt = (m: GameMap, x: number, z: number): Terrain | '' => { const i = Math.floor((x + m.half) / TILE), j = Math.floor((z + m.half) / TILE); return i < 0 || j < 0 || i >= m.n || j >= m.n ? '' : TERRAIN[m.terrain[j * m.n + i]]; };
+export const terrainAt = (m: GameMap, { x, z }: Spot): Terrain | '' => { const i = Math.floor((x + m.half) / TILE), j = Math.floor((z + m.half) / TILE); return i < 0 || j < 0 || i >= m.n || j >= m.n ? '' : TERRAIN[m.terrain[j * m.n + i]]; };
