@@ -36,27 +36,34 @@ export const animDepth = () => { const m = new THREE.MeshDepthMaterial({ depthPa
 const geoCache = new Map<string, THREE.BufferGeometry>();
 export const creatureGeo = (id: string) => { let g = geoCache.get(id); if (!g) { const b = new Geo(); (CREATURES[id] ?? CREATURES.skitter)(b); g = b.build(); geoCache.set(id, g); } return g; };
 
+/** Numbers for each copy of something, side by side in one list, so that a frame's worth goes to the graphics card in one go. `names` says how many numbers each attribute has. */
+export class Rows {
+  readonly data: Float32Array; private list: THREE.InstancedInterleavedBuffer; readonly at: Record<string, THREE.InterleavedBufferAttribute> = {};
+  constructor(cap: number, readonly wide: number, names: Record<string, number>) { this.data = new Float32Array(cap * wide); this.list = new THREE.InstancedInterleavedBuffer(this.data, wide); this.list.setUsage(THREE.DynamicDrawUsage); let i = 0; for (const n in names) { this.at[n] = new THREE.InterleavedBufferAttribute(this.list, names[n], i); i += names[n]; } }
+  /** Hands some of them to the graphics card. */
+  send(from: number, count: number) { this.list.clearUpdateRanges(); this.list.addUpdateRange(from * this.wide, count * this.wide); this.list.needsUpdate = true; }
+}
 export class Batch {
-  mesh: THREE.InstancedMesh; n = 0; /** How far the model reaches from its own origin. */ readonly reach: number; private aI: THREE.InstancedBufferAttribute; private aT: THREE.InstancedBufferAttribute; private aS: THREE.InstancedBufferAttribute;
+  mesh: THREE.InstancedMesh; n = 0; /** How far the model reaches from its own origin. */ readonly reach: number; private rows: Rows;
   constructor(src: THREE.BufferGeometry, public cap: number, mat: THREE.Material, depth?: THREE.Material) {
-    const g = new THREE.BufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setAttribute('aI', (this.aI = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aT', (this.aT = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4))); g.setAttribute('aSeed', (this.aS = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)));
+    const g = new THREE.BufferGeometry(); g.setIndex(src.index); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); const { instanceMatrix, ...own } = (this.rows = new Rows(cap, 25, { instanceMatrix: 16, aI: 4, aT: 4, aSeed: 1 })).at; for (const k in own) g.setAttribute(k, own[k]);
     if (!src.boundingSphere) src.computeBoundingSphere(); this.reach = src.boundingSphere!.center.length() + src.boundingSphere!.radius;
-    this.mesh = new THREE.InstancedMesh(g, mat, cap); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; if (depth) this.mesh.customDepthMaterial = depth; for (const a of [this.aI, this.aT, this.aS, this.mesh.instanceMatrix]) a.setUsage(THREE.DynamicDrawUsage);
+    this.mesh = new THREE.InstancedMesh(g, mat, 0); /* Three expects the places to be a list of their own, to read and to dispose of. */ this.mesh.instanceMatrix = Object.assign(instanceMatrix, { dispose() {} }) as unknown as THREE.InstancedBufferAttribute; this.mesh.getMatrixAt = (i, m) => m.fromArray(this.rows.data, i * 25); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; if (depth) this.mesh.customDepthMaterial = depth;
   }
-  add(m: THREE.Matrix4, ph = 0, wind = 0, flash = 0, move = 0, r = 0, g = 0, b = 0, a = 0, seed = 0) { const i = this.n; if (i >= this.cap) return; this.n++; this.mesh.setMatrixAt(i, m); this.aI.setXYZW(i, ph, wind, flash, move); this.aT.setXYZW(i, r, g, b, a); this.aS.setX(i, seed); }
-  flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.mesh.instanceMatrix.needsUpdate = this.aI.needsUpdate = this.aT.needsUpdate = this.aS.needsUpdate = true; } this.n = 0; }
+  add(m: THREE.Matrix4, ph = 0, wind = 0, flash = 0, move = 0, r = 0, g = 0, b = 0, a = 0, seed = 0) { const i = this.n; if (i >= this.cap) return; this.n++; const d = this.rows.data, o = i * 25; m.toArray(d, o); d[o + 16] = ph; d[o + 17] = wind; d[o + 18] = flash; d[o + 19] = move; d[o + 20] = r; d[o + 21] = g; d[o + 22] = b; d[o + 23] = a; d[o + 24] = seed; }
+  flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) this.rows.send(0, this.n); this.n = 0; }
   dispose() { this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }
 /** Models that stay where they are put. Only those in view are drawn. */
 export class StillBatch extends Batch {
-  private all: { m: Float32Array; seed: number; r: number; on: boolean }[] = [];
-  constructor(src: THREE.BufferGeometry, cap: number, mat: THREE.Material, depth?: THREE.Material) { super(src, cap, mat, depth); this.flush(); }
-  put(m: THREE.Matrix4, seed: number) { this.all.push({ m: new Float32Array(m.elements), seed, r: this.reach * m.getMaxScaleOnAxis() + 1, on: false }); return this.all.length - 1; }
+  private all = 0; private at: Float32Array; private seeds: Float32Array; /** Where each one is and how far it reaches, close together because all of them are checked in every frame. */ private balls: Float32Array; private on: Uint8Array;
+  constructor(src: THREE.BufferGeometry, cap: number, mat: THREE.Material, depth?: THREE.Material) { super(src, cap, mat, depth); this.at = new Float32Array(cap * 16); this.seeds = new Float32Array(cap); this.balls = new Float32Array(cap * 4); this.on = new Uint8Array(cap); this.flush(); }
+  put(m: THREE.Matrix4, seed: number) { const i = this.all++, e = m.elements; this.at.set(e, i * 16); this.seeds[i] = seed; this.balls.set([e[12], e[13], e[14], this.reach * m.getMaxScaleOnAxis() + 1], i * 4); return i; }
   /** Leaves one out from now on. */
-  drop(i: number) { this.all[i].r = -Infinity; }
+  drop(i: number) { this.balls[i * 4 + 3] = -Infinity; }
   show(sight: Sight) {
-    let news = false; for (const o of this.all) { const on = sight.sees(o.m[12], o.m[13], o.m[14], o.r); if (on !== o.on) { o.on = on; news = true; } } if (!news) return;
-    for (const o of this.all) if (o.on) this.add(M.fromArray(o.m), 0, 0, 0, 0, 0, 0, 0, 0, o.seed); this.flush();
+    const { all, balls: b, on } = this; let news = false; for (let i = 0, k = 0; i < all; i++, k += 4) { const now = +sight.sees(b[k], b[k + 1], b[k + 2], b[k + 3]); if (now !== on[i]) { on[i] = now; news = true; } } if (!news) return;
+    for (let i = 0; i < all; i++) if (on[i]) this.add(M.fromArray(this.at, i * 16), 0, 0, 0, 0, 0, 0, 0, 0, this.seeds[i]); this.flush();
   }
 }
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();

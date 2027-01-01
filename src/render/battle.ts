@@ -29,13 +29,13 @@ const DARK = new Set(['foundry', 'station', 'hollow']);
 export class BattleView {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(36, 1.7, 0.5, 520); mech: MechView; scenery: Scenery; focus = new THREE.Vector3(); private framed = ''; shake = 0; shakeAmt = 1; intro = 1; onFx: (f: Fx) => void = () => { };
   private sight = new Sight(); private units = new UnitView(); private parts = new Particles(); private dec = new Decals(); private strips = new Strips(); private beams: Beam[] = []; private decs: Dec[] = []; private scorch: Dec[] = []; private chunks: Chunk[] = []; private later: { t: number; fn: () => void }[] = [];
-  sun: THREE.DirectionalLight; private lights: { l: THREE.PointLight; t: number; d: number; i: number }[] = []; private mat = creatureMaterial(0.35); private small = new Map<string, Batch>(); private chunkB: Batch; private blade: Batch; private gem: Batch; private fog: THREE.Fog; private env: THREE.Texture; private sunSpan = 0; private hurtFx = 0; private firing = 0; private amb = 0; private size: number; private pal; private dusk = false;
+  sun: THREE.DirectionalLight; private lights: { l: THREE.PointLight; t: number; d: number; i: number }[] = []; private mat = creatureMaterial(0.35); private depth = new THREE.MeshDepthMaterial(); private small = new Map<string, Batch>(); private chunkB: Batch; private blade: Batch; private gem: Batch; private fog: THREE.Fog; private env: THREE.Texture; private sunSpan = 0; private hurtFx = 0; private firing = 0; private amb = 0; private size: number; private pal; private dusk = false;
   constructor(public w: World, public gfx: Gfx) {
     const pal = (this.pal = BIOMES[w.def.biome].pal), s = this.scene, id = w.def.biome, hi = gfx.quality === 'high'; s.background = new THREE.Color(pal.fog).multiplyScalar(0.7); s.fog = this.fog = new THREE.Fog(new THREE.Color(pal.fog).multiplyScalar(0.85)); this.env = gfx.env(pal.sky, pal.ground, pal.sun); s.environment = this.env; s.environmentIntensity = DARK.has(id) ? 0.75 : 0.42;
     s.add(new THREE.HemisphereLight(pal.sky, pal.ground, 0.55)); this.sun = new THREE.DirectionalLight(pal.sun, DARK.has(id) ? 2.5 : 2.7); this.sun.castShadow = true; gfx.shadow(this.sun.shadow, hi ? 3072 : 1536); this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 3; s.add(this.sun, this.sun.target);
     this.scenery = new Scenery(w.map, gfx.quality !== 'low', gfx.r); s.add(this.scenery.group, this.units.group, this.parts.mesh, this.dec.mesh, this.strips.mesh); this.parts.density = hi ? 1 : gfx.quality === 'medium' ? 0.7 : 0.4;
     this.mech = new MechView(lookOf(w.mech)); s.add(this.mech.root); this.size = this.mech.scale; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#fff', 0, 22, 1.6); s.add(l); this.lights.push({ l, t: 1, d: 1, i: 0 }); }
-    const batch = (g: Geo, cap: number, shadow = false) => { const b = new Batch(g.build(), cap, this.mat); b.mesh.castShadow = shadow; s.add(b.mesh); return b; };
+    const batch = (g: Geo, cap: number, shadow = false) => { const b = new Batch(g.build(), cap, this.mat, this.depth); b.mesh.castShadow = shadow; s.add(b.mesh); return b; };
     this.chunkB = batch(new Geo().box(0.5, 0.22, 0.38, 0, 0, 0, '#ffffff', { tx: 0.6, m: [0.2, 0.5, 0] }), 300, true); this.blade = batch(new Geo().box(0.16, 0.08, 1.5, 0, 0, 0, 'w', { tz: 0.6 }).cone(0.16, 0.5, 0, 0, 0.9, 'w', { axis: 'z' }).box(0.05, 0.1, 1.2, 0, 0.02, 0, '#8fd0ff', { m: [0, 0.3, 2.4] }), 24, true); this.gem = batch(new Geo().sph(0.2, 0, 0, 0, '#6ff0d0', { det: 0, sy: 1.5, m: [0.1, 0.2, 1.1] }), 260);
     this.focus.set(w.me.x, 0, w.me.z); this.update(0.016, 1);
   }
@@ -122,7 +122,7 @@ export class BattleView {
     }
   }
   /** A batch made the first time it is needed. */
-  private model(id: string, cap: number, make: () => THREE.BufferGeometry) { let b = this.small.get(id); if (!b) { b = new Batch(make(), cap, this.mat); this.small.set(id, b); this.scene.add(b.mesh); } return b; }
+  private model(id: string, cap: number, make: () => THREE.BufferGeometry) { let b = this.small.get(id); if (!b) { b = new Batch(make(), cap, this.mat, this.depth); this.small.set(id, b); this.scene.add(b.mesh); } return b; }
   private put(b: Batch, x: number, y: number, z: number, ry: number, k: number, tilt = 0) { P.set(x, y, z); E.set(tilt, ry, 0); Q.setFromEuler(E); S.setScalar(k); M.compose(P, Q, S); b.add(M); }
   private drop(d: Drop, al: number, T: number) {
     const x = lerp(d.px, d.x, al), z = lerp(d.pz, d.z, al); if (!this.seen(x, z)) return; const st = this.strips, y = 0.45 + Math.sin(T * 3 + d.x) * 0.06 + (d.pull ? 0.5 : 0);
@@ -203,6 +203,6 @@ export class BattleView {
     while (this.amb > 1) { this.amb--; const x = F.x + rnd(56 * this.span), z = F.z + rnd(44 * this.span), h = Math.random(); if (id === 'tundra') p.emit(x, 11, z, 1.5, -3.2, 0.6, 4, 0.09, C('#ffffff'), { drag: 0.02, hot: 0.9 }); else if (id === 'foundry') p.emit(x, 0.2, z, 0.8, 1.6, 0.3, 4, 0.08, C('#ff8a3a'), { drag: 0.05, hot: 2 }); else if (id === 'jungle') p.emit(x, 1 + h * 3, z, 0.3, 0.2, 0.3, 4, 0.1, C('#c6e05a'), { drag: 0.05, hot: 0.9 }); else if (id === 'mesa') p.emit(x, 0.5 + h * 3, z, 2.4, 0.1, 0.4, 3.5, 0.9, C('#d9a066'), { solid: 0.06, drag: 0.05, grow: 0.8 }); else if (id === 'farm') p.emit(x, 0.6 + h * 3, z, 1.1, 0.12, 0.3, 4, 0.07, C('#ffe9a8'), { drag: 0.04, hot: 0.8 }); else p.emit(x, h * 4, z, 0.1, 0.7, 0.1, 4, 0.09, C(id === 'glass' ? '#ffe9b0' : id === 'station' ? '#9fd0ff' : '#c78bff'), { drag: 0.02, hot: 1.3 }); }
   }
   dispose() {
-    this.scenery.dispose(); this.units.dispose(); this.mech.dispose(); this.env.dispose(); for (const o of [this.parts.mesh, this.dec.mesh, this.strips.mesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } for (const b of [...this.small.values(), this.chunkB, this.blade, this.gem]) b.dispose(); this.mat.dispose(); this.sun.shadow.map?.dispose(); const g = this.gfx.grade.uniforms; g.uHurt.value = 0; g.uSat.value = 1.06; g.uVig.value = 0.42;
+    this.scenery.dispose(); this.units.dispose(); this.mech.dispose(); this.env.dispose(); for (const o of [this.parts.mesh, this.dec.mesh, this.strips.mesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } for (const b of [...this.small.values(), this.chunkB, this.blade, this.gem]) b.dispose(); this.mat.dispose(); this.depth.dispose(); this.sun.shadow.map?.dispose(); const g = this.gfx.grade.uniforms; g.uHurt.value = 0; g.uSat.value = 1.06; g.uVig.value = 0.42;
   }
 }
