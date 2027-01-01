@@ -8,9 +8,19 @@ const MATS: Record<string, [number, number, number]> = {
   a: [0.25, 0.52, 0], b: [0.3, 0.5, 0], s: [0.85, 0.36, 0], d: [0.6, 0.55, 0], k: [0.05, 0.85, 0], c: [0, 0.4, 2.6], w: [0.9, 0.25, 0], o: [0.8, 0.4, 0],
 };
 export const basePal: Pal = { s: '#8d9196', d: '#34363a', k: '#1a1a1c', w: '#d4d6d8', o: '#b98a4a', a: '#d99a1e', b: '#3a3d42', c: '#ffb347' };
-export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; open?: boolean; anY?: number; skew?: number }
+export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; ch?: number; seg?: number; axis?: 'x' | 'y' | 'z'; m?: [number, number, number]; an?: [number, number, number]; sx?: number; sy?: number; sz?: number; det?: number; anY?: number; skew?: number }
 
-const col = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
+const col = new THREE.Color(), n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), eul = new THREE.Euler(), quat = new THREE.Quaternion();
+const normal = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => n3.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+/** A closed shape. Each face lists its points in order and turns by itself to where they lie from the middle. */
+class Hull {
+  idx: number[] = []; worn: boolean[] = [];
+  constructor(public pts: THREE.Vector3[], private from = pts) { }
+  face(worn: boolean, ...at: number[]) {
+    const [a, b, c] = at.map((i) => this.pts[i]), inward = at.reduce((v, i) => v.add(this.from[i]), new THREE.Vector3()).dot(normal(a, b, c)) < 0;
+    for (let i = 1; i < at.length - 1; i++) { if (inward) this.idx.push(at[0], at[i + 1], at[i]); else this.idx.push(at[0], at[i], at[i + 1]); this.worn.push(worn); }
+  }
+}
 /** What a list of threes says about some corners. Graphics cards want a fourth number beside numbers of two bytes. */
 const pick = (from: number[], corners: number[], last?: number, by = 1) => { const to: number[] = []; for (const i of corners) { to.push(from[i] * by, from[i + 1] * by, from[i + 2] * by); if (last !== undefined) to.push(last); } return to; };
 const near = (l: number[], a: number, b: number) => Math.abs(l[a] - l[b]) < 1e-5 && Math.abs(l[a + 1] - l[b + 1]) < 1e-5 && Math.abs(l[a + 2] - l[b + 2]) < 1e-5;
@@ -24,40 +34,51 @@ export class Geo {
   push(x: number, y: number, z: number, mir = this.mir) { this.stackv.push([this.ox, this.oy, this.oz, this.mir]); this.ox += x * this.mir; this.oy += y; this.oz += z; this.mir = mir; return this; }
   pop() { [this.ox, this.oy, this.oz, this.mir] = this.stackv.pop()!; return this; }
   spin(x: number, y: number, z: number, axis: 'x' | 'y' | 'z', speed: number, kind: 'spin' | 'fire' = 'spin') { const g = new Geo(this.pal); this.spins.push({ geo: g, x: this.ox + x * this.mir, y: this.oy + y, z: this.oz + z, axis, speed, kind }); return g; }
-  private color(k: string, l = 1) { col.set(this.pal[k] ?? k); if (l !== 1) { col.r = Math.min(1, col.r * l + (l > 1 ? 0.05 : 0)); col.g = Math.min(1, col.g * l + (l > 1 ? 0.05 : 0)); col.b = Math.min(1, col.b * l + (l > 1 ? 0.05 : 0)); } return [col.r, col.g, col.b]; }
-  /** Adds triangles from local points, applying rotation, offset, mirroring and flat normals. */
-  private tris(pts: THREE.Vector3[], idx: number[], k: string, o: Opt, x: number, y: number, z: number, light?: (tri: number) => number, mat?: (tri: number) => [number, number, number] | undefined) {
+  /** Adds triangles from local points, applying rotation, offset, mirroring and flat normals. Worn edges are lighter, unless they glow; on paint the metal shows through. */
+  private tris(pts: THREE.Vector3[], idx: ArrayLike<number>, k: string, o: Opt, x: number, y: number, z: number, worn: boolean[] = [], paint = false) {
     eul.set(o.rx ?? 0, (o.ry ?? 0) * this.mir, (o.rz ?? 0) * this.mir); quat.setFromEuler(eul); const q = pts.map((p) => { const r = p.clone(); if (o.skew) r.z += r.y * o.skew; r.applyQuaternion(quat); r.x = r.x + x * this.mir + this.ox; r.y += y + this.oy; r.z += z + this.oz; return r; });
-    const base = o.m ?? MATS[k] ?? [0.1, 0.7, 0];
+    const mat = o.m ?? MATS[k] ?? [0.1, 0.7, 0], edge = paint ? [0.6, 0.36, 0] : mat, color = col.set(this.pal[k] ?? k).toArray(), light = mat[2] ? color : color.map((v) => Math.min(1, v * (paint ? 1.45 : 1.25) + 0.05));
+    const [power, phase, kind] = o.an ?? [0, 0, 0], { anY } = o;
     for (let i = 0; i < idx.length; i += 3) {
-      const A = q[idx[i]], B = q[idx[i + 1]], C = q[idx[i + 2]]; n3.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A)).normalize(); if (!isFinite(n3.x)) continue; const cc = this.color(k, light?.(i / 3) ?? 1); const m = mat?.(i / 3) ?? base;
-      for (const P of [A, B, C]) { this.p.push(P.x, P.y, P.z); this.n.push(n3.x, n3.y, n3.z); this.c.push(...cc); this.mt.push(...m); const a = o.an; if (a) { const w = o.anY !== undefined ? THREE.MathUtils.clamp((o.anY - P.y) / Math.max(0.01, o.anY), 0, 1.5) : a[0]; this.an.push(a[2] === 0 && o.anY !== undefined ? w * a[0] : a[0], a[1], a[2]); } else this.an.push(0, 0, 0); }
+      const [A, B, C] = [q[idx[i]], q[idx[i + 1]], q[idx[i + 2]]], w = worn[i / 3]; normal(A, B, C).normalize(); if (!isFinite(n3.x)) continue;
+      for (const P of [A, B, C]) { this.p.push(P.x, P.y, P.z); this.n.push(n3.x, n3.y, n3.z); this.c.push(...(w ? light : color)); this.mt.push(...(w ? edge : mat)); this.an.push(kind === 0 && anY !== undefined ? THREE.MathUtils.clamp((anY - P.y) / Math.max(0.01, anY), 0, 1.5) * power : power, phase, kind); }
     }
+    return this;
+  }
+  /** Adds one of Three's shapes, stretched. */
+  private shape(g: THREE.BufferGeometry, k: string, o: Opt, x: number, y: number, z: number) {
+    const a = g.attributes.position, pts = Array.from({ length: a.count }, (_, i) => { const p = new THREE.Vector3().fromBufferAttribute(a, i); if (o.axis === 'y') p.set(p.x, p.z, -p.y); else if (o.axis === 'x') p.set(p.z, p.y, -p.x); return p.set(p.x * (o.sx ?? 1), p.y * (o.sy ?? 1), p.z * (o.sz ?? 1)); });
+    return this.tris(pts, g.index?.array ?? pts.map((_, i) => i), k, o, x, y, z);
   }
   /** Chamfered box. tx/tz scale the top face; edges are lighter and shinier, like worn paint. */
   box(w: number, h: number, d: number, x: number, y: number, z: number, k = 'a', o: Opt = {}) {
-    const c = Math.min(o.ch ?? Math.min(w, h, d) * 0.16, Math.min(w, h, d) * 0.45); const X = w / 2, Y = h / 2, Z = d / 2; const pts: THREE.Vector3[] = []; const id: Record<string, number> = {};
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) { const add = (f: string, px: number, py: number, pz: number) => { const t = (py + Y) / h; const kx = 1 + ((o.tx ?? 1) - 1) * t, kz = 1 + ((o.tz ?? 1) - 1) * t; id[`${sx}${sy}${sz}${f}`] = pts.length; pts.push(new THREE.Vector3(px * kx, py, pz * kz)); }; add('x', sx * X, sy * (Y - c), sz * (Z - c)); add('y', sx * (X - c), sy * Y, sz * (Z - c)); add('z', sx * (X - c), sy * (Y - c), sz * Z); }
-    const idx: number[] = []; const kind: number[] = []; const g = (a: number, b: number, e: number, s: string) => id[`${a}${b}${e}${s}`];
-    const quad = (a: number, b: number, cc: number, dd: number, t: number, out: THREE.Vector3) => { n3.crossVectors(e1.subVectors(pts[b], pts[a]), e2.subVectors(pts[cc], pts[a])); if (n3.dot(out) < 0) idx.push(a, cc, b, a, dd, cc); else idx.push(a, b, cc, a, cc, dd); kind.push(t, t); };
-    for (const s of [-1, 1]) { quad(g(s, -1, -1, 'x'), g(s, 1, -1, 'x'), g(s, 1, 1, 'x'), g(s, -1, 1, 'x'), 0, v3.set(s, 0, 0)); quad(g(-1, s, -1, 'y'), g(1, s, -1, 'y'), g(1, s, 1, 'y'), g(-1, s, 1, 'y'), 0, v3.set(0, s, 0)); quad(g(-1, -1, s, 'z'), g(1, -1, s, 'z'), g(1, 1, s, 'z'), g(-1, 1, s, 'z'), 0, v3.set(0, 0, s)); }
-    if (c > 0.004) for (const a of [-1, 1]) for (const b of [-1, 1]) { quad(g(a, b, -1, 'x'), g(a, b, 1, 'x'), g(a, b, 1, 'y'), g(a, b, -1, 'y'), 1, v3.set(a, b, 0)); quad(g(a, -1, b, 'x'), g(a, 1, b, 'x'), g(a, 1, b, 'z'), g(a, -1, b, 'z'), 1, v3.set(a, 0, b)); quad(g(-1, a, b, 'y'), g(1, a, b, 'y'), g(1, a, b, 'z'), g(-1, a, b, 'z'), 1, v3.set(0, a, b)); for (const e of [-1, 1]) { const A = g(a, b, e, 'x'), B = g(a, b, e, 'y'), C = g(a, b, e, 'z'); n3.crossVectors(e1.subVectors(pts[B], pts[A]), e2.subVectors(pts[C], pts[A])); if (n3.dot(v3.set(a, b, e)) < 0) idx.push(A, C, B); else idx.push(A, B, C); kind.push(1); } }
-    const glow = (o.m ?? MATS[k])?.[2]; const paint = k === 'a' || k === 'b'; this.tris(pts, idx, k, o, x, y, z, (t) => (kind[t] && !glow ? (paint ? 1.45 : 1.25) : 1), (t) => (kind[t] && paint ? [0.6, 0.36, 0] : undefined)); return this;
+    const half = [w / 2, h / 2, d / 2], thin = Math.min(w, h, d), c = Math.min(o.ch ?? thin * 0.16, thin * 0.45), ends = [-1, 1], axes = [0, 1, 2], pts: THREE.Vector3[] = [], from: THREE.Vector3[] = [];
+    // Every corner is cut off, which leaves a point on each of the three sides that meet there.
+    for (const X of ends) for (const Y of ends) for (const Z of ends) for (const side of axes) { const [px, py, pz] = [X, Y, Z].map((s, i) => s * (half[i] - (i === side ? 0 : c))), t = (py + half[1]) / h; pts.push(new THREE.Vector3(px * (1 + ((o.tx ?? 1) - 1) * t), py, pz * (1 + ((o.tz ?? 1) - 1) * t))); from.push(new THREE.Vector3(X, Y, Z)); }
+    const b = new Hull(pts, from);
+    /** The point on a side near the corner at s along one axis and at u and v along the others. */
+    const at = (axis: number, s: number, u: number, v: number, side: number) => { const q = [u, v]; q.splice(axis, 0, s); return ((q[0] * 4 + q[1] * 2 + q[2] + 7) / 2) * 3 + side; };
+    for (const s of ends) for (const f of axes) b.face(false, at(f, s, -1, -1, f), at(f, s, 1, -1, f), at(f, s, 1, 1, f), at(f, s, -1, 1, f));
+    if (c > 0.004) for (const u of ends) for (const v of ends) { for (const f of axes) { const [p, q] = axes.filter((i) => i !== f); b.face(true, at(f, -1, u, v, p), at(f, 1, u, v, p), at(f, 1, u, v, q), at(f, -1, u, v, q)); } for (const s of ends) b.face(true, ...axes.map((i) => at(2, s, u, v, i))); }
+    return this.tris(pts, b.idx, k, o, x, y, z, b.worn, k === 'a' || k === 'b');
   }
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, k = 's', o: Opt = {}) {
-    const s = o.seg ?? 12; const pts: THREE.Vector3[] = []; const idx: number[] = []; const put = (r: number, yy: number) => { for (let i = 0; i < s; i++) { const a = (i / s) * Math.PI * 2; const p = new THREE.Vector3(Math.cos(a) * r * (o.sx ?? 1), yy, Math.sin(a) * r * (o.sz ?? 1)); if (o.axis === 'z') p.set(p.x, p.z, p.y); else if (o.axis === 'x') p.set(p.y, p.x, p.z); pts.push(p); } };
-    const b = Math.min(h * 0.12, Math.max(r1, r2) * 0.14); const rows: [number, number][] = [[r1 - b, -h / 2], [r1, -h / 2 + b], [r2, h / 2 - b], [r2 - b, h / 2]]; for (const [r, yy] of rows) put(Math.max(0.001, r), yy); const flip = o.axis === 'z' || o.axis === 'x';
-    const kind: number[] = []; const T = (a: number, B: number, c: number, t: number) => { if (flip) idx.push(a, B, c); else idx.push(a, c, B); kind.push(t); };
-    for (let j = 0; j < 3; j++) for (let i = 0; i < s; i++) { const a = j * s + i, B = j * s + ((i + 1) % s), c = a + s, d = B + s; T(a, B, d, j === 1 ? 0 : 1); T(a, d, c, j === 1 ? 0 : 1); }
-    for (let i = 1; i < s - 1; i++) { T(0, i + 1, i, 0); T(3 * s, 3 * s + i, 3 * s + i + 1, 0); } const glow = (o.m ?? MATS[k])?.[2]; this.tris(pts, idx, k, o, x, y, z, (t) => (kind[t] && !glow ? 1.25 : 1)); return this;
+    const s = o.seg ?? 12, b = Math.min(h * 0.12, Math.max(r1, r2) * 0.14), pts: THREE.Vector3[] = [], rim = Array.from({ length: s }, (_, i) => i);
+    for (const [r, up] of [[r1 - b, -h / 2], [r1, -h / 2 + b], [r2, h / 2 - b], [r2 - b, h / 2]]) for (const i of rim) { const a = (i / s) * TAU, R = Math.max(0.001, r), u = Math.cos(a) * R * (o.sx ?? 1), v = Math.sin(a) * R * (o.sz ?? 1); pts.push(o.axis === 'z' ? new THREE.Vector3(u, v, up) : o.axis === 'x' ? new THREE.Vector3(up, u, v) : new THREE.Vector3(u, up, v)); }
+    const c = new Hull(pts); for (let j = 0; j < 3; j++) for (const i of rim) { const a = j * s + i, b = j * s + ((i + 1) % s); c.face(j !== 1, a, b, b + s, a + s); }
+    c.face(false, ...rim); c.face(false, ...rim.map((i) => i + 3 * s)); return this.tris(pts, c.idx, k, o, x, y, z, c.worn);
   }
   /** Low-poly ellipsoid. */
-  sph(r: number, x: number, y: number, z: number, k = 'a', o: Opt = {}) { const g = new THREE.IcosahedronGeometry(r, o.det ?? 1); const a = g.attributes.position; const pts: THREE.Vector3[] = []; const idx: number[] = []; for (let i = 0; i < a.count; i++) { pts.push(new THREE.Vector3(a.getX(i) * (o.sx ?? 1), a.getY(i) * (o.sy ?? 1), a.getZ(i) * (o.sz ?? 1))); idx.push(i); } this.tris(pts, idx, k, o, x, y, z); return this; }
+  sph(r: number, x: number, y: number, z: number, k = 'a', o: Opt = {}) { return this.shape(new THREE.IcosahedronGeometry(r, o.det ?? 1), k, o, x, y, z); }
   cone(r: number, h: number, x: number, y: number, z: number, k = 's', o: Opt = {}) { return this.cyl(r, 0.012, h, x, y, z, k, { seg: 6, ...o }); }
   /** Ring standing in the given axis plane. */
-  ring(R: number, t: number, x: number, y: number, z: number, k = 's', o: Opt = {}) { const g = new THREE.TorusGeometry(R, t, 5, o.seg ?? 20); const a = g.attributes.position, ix = g.index!; const pts: THREE.Vector3[] = []; for (let i = 0; i < a.count; i++) { const p = new THREE.Vector3(a.getX(i), a.getY(i), a.getZ(i)); if (o.axis === 'y') p.set(p.x, p.z, -p.y); else if (o.axis === 'x') p.set(p.z, p.y, -p.x); p.x *= o.sx ?? 1; p.y *= o.sy ?? 1; p.z *= o.sz ?? 1; pts.push(p); } this.tris(pts, Array.from(ix.array), k, o, x, y, z); return this; }
+  ring(R: number, t: number, x: number, y: number, z: number, k = 's', o: Opt = {}) { return this.shape(new THREE.TorusGeometry(R, t, 5, o.seg ?? 20), k, o, x, y, z); }
   /** Tapered limb between two points. */
-  seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r1: number, r2: number, k = 'a', o: Opt = {}) { const n = o.seg ?? 5; const d = new THREE.Vector3(bx - ax, by - ay, bz - az).normalize(); const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), v = new THREE.Vector3().crossVectors(d, u); const pts: THREE.Vector3[] = [], idx: number[] = []; for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = j ? r2 : r1; pts.push(new THREE.Vector3(j ? bx : ax, j ? by : ay, j ? bz : az).addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r)); } for (let i = 0; i < n; i++) { const q = (i + 1) % n; idx.push(i, q, n + q, i, n + q, n + i); } for (let i = 1; i < n - 1; i++) { idx.push(0, i + 1, i); idx.push(n, n + i, n + i + 1); } if (this.mir < 0) { /* mirrored copies flip winding; handled in tris */ } this.tris(pts, idx, k, o, 0, 0, 0); return this; }
+  seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r1: number, r2: number, k = 'a', o: Opt = {}) {
+    const n = o.seg ?? 5, a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), d = b.clone().sub(a).normalize(), up = Math.abs(d.y) > 0.9, u = new THREE.Vector3(up ? 1 : 0, up ? 0 : 1, 0).cross(d).normalize(), v = d.clone().cross(u), pts: THREE.Vector3[] = [], idx: number[] = [];
+    for (const [end, r] of [[a, r1], [b, r2]] as const) for (let i = 0; i < n; i++) { const t = (i / n) * TAU; pts.push(end.clone().addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r)); }
+    for (let i = 0; i < n; i++) { const q = (i + 1) % n; idx.push(i, q, n + q, i, n + q, n + i); } for (let i = 1; i < n - 1; i++) idx.push(0, i + 1, i, n, n + i, n + i + 1); return this.tris(pts, idx, k, o, 0, 0, 0);
+  }
   /** Row of rivets or bolts for scale. */
   bolts(n: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r = 0.03, k = 'w') { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; this.box(r * 2, r * 2, r * 2, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, k, { ch: r * 0.6 }); } return this; }
   build(): THREE.BufferGeometry {
