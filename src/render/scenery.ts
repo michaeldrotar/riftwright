@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RNG, TAU, clamp } from '../core/util';
 import { BIOMES, type BiomeId } from '../data/maps';
 import { TILE, type GameMap, type Solid } from '../sim/map';
+import { KEEP, LOOKUP, SLOPE, SPAN, broad, bumps, lookups, rough, spread } from './bake';
 import { NOISE } from './geo';
 import { prop, variants } from './props';
 import type { Sight } from './sight';
@@ -18,20 +19,6 @@ const OUT = 90, HULL = 2.2;
 /** Texels per tile. */
 const PX = 8;
 const dataTex = (d: Uint8Array, n: number) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-/** Every corner value that NOISE works out for itself, kept as a texture that repeats: reading eight at once is far cheaper on ground that fills the screen. */
-const NX = 256, NY = 128; let corners: THREE.Data3DTexture | null = null;
-const noise = () => {
-  const d = new Uint8Array(NX * NY * NX), low = Array.from({ length: NX }, (_, i) => { const v = (i < NX / 2 ? i : i - NX) * 0.1031; return v - Math.floor(v); }), up = Array.from({ length: NY }, (_, i) => (i * 0.1031) % 1); let n = 0;
-  for (const z of low) for (const y of up) for (const x of low) { const k = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32), v = (x + y + 2 * k) * (z + k); d[n++] = (v - Math.floor(v)) * 255 + 0.5; }
-  return d;
-};
-const noiseTex = () => {
-  if (corners) return corners; const t = (corners = new THREE.Data3DTexture(null, NX, NY, NX)); /* Only the graphics card keeps it. */ Object.defineProperty(t.image, 'data', { get: noise }); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-};
-/** Two random numbers for each cell of a grid, such as where in it a crack's cell has its middle. */
-let cells: THREE.DataTexture | null = null;
-const cellTex = () => { if (cells) return cells; const r = new RNG(7); cells = new THREE.DataTexture(Uint8Array.from({ length: 256 * 256 * 2 }, () => r.int(0, 255)), 256, 256, THREE.RGFormat); cells.needsUpdate = true; return cells; };
-const LOOKUP = `uniform sampler2D tC; vec2 hh(vec2 p){return texelFetch(tC,ivec2(floor(p))&255,0).rg;} uniform highp sampler3D tN; float vn(vec3 p){vec3 i=floor(p),f=p-i;return texture(tN,(i+f*f*(3.-2.*f)+.5)/vec3(${NX}.,${NY}.,${NX}.)).r;}`;
 /** Signed distance to each kind of difficult ground, one kind per channel: 128 is the tile edge, 255 is two metres inside. */
 function terrainTex(m: GameMap) {
   const N = m.n * PX, d = new Uint8Array(N * N * 4); if (!m.terrain.some(Boolean)) return dataTex(new Uint8Array(4), 1);
@@ -67,78 +54,91 @@ function wearTex(m: GameMap) {
 /* ── Ground shader ─────────────────────────────────────────── */
 /** st: which layer of rock shows on a slope. */
 const STRATA = 'float yy=vW.y*.9+mid*1.1+gr*.12, st=hh(vec2(floor(yy*1.7),3.)).x*.8+.2*smoothstep(.0,.2,fract(yy*1.7));';
-/* Each look starts from p (metres), big, mid, fine, gr (noise), road and rut (tracks), yard (near the base), steep, out (metres past the edge)
+/* Each look starts from p (metres), q (the same, but slopes don't stretch it), big, mid, fine, gr (noise), B.ba (more noise, see MORE in bake.ts), road and rut (tracks), yard (near the base), steep, out (metres past the edge)
    and sets c (colour), K (gloss), metal and gl (glow). */
 const LOOK: Record<BiomeId, string> = {
-  farm: `c=mix(cA,cB,smoothstep(.38,.68,big*.6+mid*.4)); c*=.8+.34*mid; c=mix(c,vec3(.17,.24,.07),smoothstep(.55,.75,fb(wp*.33+4.))*.45);
-    c*=.86+.28*vn(vec3(p.x*7.,0.,p.y*2.6)); float dot1=hh(floor(p*1.6)).x; c=mix(c,hh(floor(p*1.6)+9.).y>.5?vec3(.85,.8,.6):vec3(.8,.55,.08),step(.965,dot1)*smoothstep(.16,.1,length(fract(p*1.6)-.5))*.8);
+  farm: `c=mix(cA,cB,smoothstep(.38,.68,big*.6+mid*.4)); c*=.8+.34*mid; c=mix(c,vec3(.17,.24,.07),smoothstep(.55,.75,B.b)*.45);
+    c*=.86+.28*vn(vec2(p.x*7.,p.y*2.6)).r; if(hh(p*1.6).x>=.965)c=mix(c,hh(p*1.6+9.).y>.5?vec3(.85,.8,.6):vec3(.8,.55,.08),smoothstep(.16,.1,length(fract(p*1.6)-.5))*.8);
     vec3 dirt=mix(vec3(.30,.19,.105),vec3(.43,.30,.17),mid)*(.82+.3*gr); float r1=smoothstep(.36,.6,road+(fine-.5)*.34); c=mix(c,dirt,r1*.92); c=mix(c,cA*.95,r1*smoothstep(.2,.05,abs(rut))*.55*step(road,.99)); c*=1.-.32*r1*smoothstep(.34,.0,abs(abs(rut)-.85))*smoothstep(.2,.7,road);
     c=mix(c,dirt*1.06,smoothstep(.72,.9,yard+(mid-.5)*.4)*.85);
     float pl=smoothstep(.25,.7,plough+(fine-.5)*.3); vec3 soil=mix(vec3(.11,.062,.035),vec3(.25,.15,.085),smoothstep(.1,.9,.5+.5*cos(p.y*6.2832+3.1416)))*(.8+.45*gr); c=mix(c,soil,pl);
-    float fd=smoothstep(3.,9.,out1); if(fd>0.){ vec2 cell=floor(p/26.+vec2(vn(vec3(p.y*.05,1.,0.)),0.)); float h=hh(cell).x; vec3 fc=h<.3?vec3(.52,.42,.15):h<.55?vec3(.2,.27,.08):h<.8?vec3(.33,.33,.11):vec3(.27,.17,.09); float hedge=smoothstep(.05,.02,min(abs(fract(p.x/26.+vn(vec3(p.y*.05,1.,0.)))-.5),abs(fract(p.y/26.)-.5))*-1.+.5); fc*=.85+.22*sin((h>.5?p.x:p.y)*2.4); c=mix(c,fc*(.8+.3*mid),fd*.75); c=mix(c,vec3(.1,.15,.045),fd*hedge); }
+    float fd=smoothstep(3.,9.,out1); if(fd>0.){ vec2 cell=floor(p/26.+vec2(B.a,0.)); float h=hh(cell).x; vec3 fc=h<.3?vec3(.52,.42,.15):h<.55?vec3(.2,.27,.08):h<.8?vec3(.33,.33,.11):vec3(.27,.17,.09); float hedge=smoothstep(.05,.02,min(abs(fract(p.x/26.+B.a)-.5),abs(fract(p.y/26.)-.5))*-1.+.5); fc*=.85+.22*sin((h>.5?p.x:p.y)*2.4); c=mix(c,fc*(.8+.3*mid),fd*.75); c=mix(c,vec3(.1,.15,.045),fd*hedge); }
     c=mix(c,cR*(.7+.4*gr),steep*.8);`,
   mesa: `c=mix(cA,cB,smoothstep(.32,.64,big*.6+mid*.4)); c*=.84+.3*mid; float ck=crack(p*.3+mid*.7), bare=smoothstep(.55,.4,big*.6+mid*.4); c*=mix(1.,.62+.38*smoothstep(0.,.07,ck),bare); c*=.92+.16*gr; float peb=crack(p*2.1); c=mix(c,cR*1.35,smoothstep(.5,.62,peb)*smoothstep(.5,.75,fine)*.5);
     float r1=smoothstep(.34,.62,road+(fine-.5)*.3); c=mix(c,vec3(.36,.19,.11)*(.85+.3*gr),r1*.6); c*=1.-.28*r1*smoothstep(.3,.0,abs(abs(rut)-.85)); c=mix(c,vec3(.40,.22,.13)*(.85+.3*gr),smoothstep(.74,.92,yard+(mid-.5)*.4)*.6);
     ${STRATA} c=mix(c,mix(cR,vec3(.62,.33,.15),st)*(.8+.3*gr),steep);`,
-  jungle: `c=mix(cA,cB,smoothstep(.38,.72,big*.55+mid*.45)); c*=.74+.45*mid; float lf=crack(p*1.7+mid); c=mix(c,vec3(.25,.2,.07),smoothstep(.42,.6,lf)*smoothstep(.45,.65,fine)*.6); c=mix(c,vec3(.17,.27,.09),smoothstep(.5,.78,fb(wp*.42+12.))*.55); c*=.85+.3*gr;
+  jungle: `c=mix(cA,cB,smoothstep(.38,.72,big*.55+mid*.45)); c*=.74+.45*mid; float lf=crack(p*1.7+mid); c=mix(c,vec3(.25,.2,.07),smoothstep(.42,.6,lf)*smoothstep(.45,.65,fine)*.6); c=mix(c,vec3(.17,.27,.09),smoothstep(.5,.78,B.b)*.55); c*=.85+.3*gr;
     float r1=smoothstep(.4,.66,road+(fine-.5)*.34); c=mix(c,vec3(.27,.23,.13)*(.8+.35*gr),r1*.75); c*=1.-.2*r1*smoothstep(.3,.0,abs(abs(rut)-.85)); c=mix(c,vec3(.30,.25,.15)*(.8+.35*gr),smoothstep(.74,.92,yard+(mid-.5)*.4)*.8);
     c=mix(c,mix(cR*.9,cA*1.2,smoothstep(.45,.6,mid))*(1.1+.5*gr),steep);`,
-  tundra: `float rip=vn(vec3(p.x*.5+p.y*.22,0.,p.y*1.5-p.x*.6)); c=mix(cB,vec3(.93,.96,.98),smoothstep(.35,.7,rip)); c=mix(c,cA,smoothstep(.55,.72,big*.6+mid*.4)*.8); c=mix(c,vec3(.27,.31,.34)*(.8+.4*gr),smoothstep(.68,.74,fb(wp*.2+31.)+(fine-.5)*.1)*.7); c*=.95+.08*gr;
+  tundra: `float rip=vn(vec2(p.x*.5+p.y*.22,p.y*1.5-p.x*.6)).r; c=mix(cB,vec3(.93,.96,.98),smoothstep(.35,.7,rip)); c=mix(c,cA,smoothstep(.55,.72,big*.6+mid*.4)*.8); c=mix(c,vec3(.27,.31,.34)*(.8+.4*gr),smoothstep(.68,.74,B.b+(fine-.5)*.1)*.7); c*=.95+.08*gr;
     float r1=smoothstep(.36,.6,road+(fine-.5)*.2); c=mix(c,vec3(.50,.58,.64),r1*.55); float tr=smoothstep(.36,.22,abs(abs(rut)-.9)); c*=1.-.34*r1*tr*(.6+.4*step(.5,fract((p.x+p.y)*1.6))); c=mix(c,vec3(.44,.50,.55)*(.85+.25*gr),smoothstep(.76,.93,yard+(mid-.5)*.3)*.65);
     ${STRATA} c=mix(c,mix(cR,vec3(.55,.72,.82),st)*(.85+.2*gr),steep*.85); K=.15;`,
-  foundry: `vec2 sl=abs(fract(p/6.)-.5)*6.; float seam=smoothstep(2.88,2.95,max(sl.x,sl.y)); float t=hh(floor(p/6.)+3.).x; c=mix(cA,cB,mid*.7+t*.3)*(.85+.4*t); c*=.88+.24*gr; c=mix(c,vec3(.035,.03,.028),smoothstep(.5,.72,fb(wp*.19+8.))*.6); c*=1.-seam*.6; float ck=crack(p*.4+mid); c*=.72+.28*smoothstep(0.,.05,ck); c=mix(c,vec3(.14,.075,.05),smoothstep(.58,.8,fb(wp*.5+40.))*.4);
+  foundry: `vec2 sl=abs(fract(p/6.)-.5)*6.; float seam=smoothstep(2.88,2.95,max(sl.x,sl.y)); float t=hh(floor(p/6.)+3.).x; c=mix(cA,cB,mid*.7+t*.3)*(.85+.4*t); c*=.88+.24*gr; c=mix(c,vec3(.035,.03,.028),smoothstep(.5,.72,B.b)*.6); c*=1.-seam*.6; float ck=crack(p*.4+mid); c*=.72+.28*smoothstep(0.,.05,ck); c=mix(c,vec3(.14,.075,.05),smoothstep(.58,.8,B.a)*.4);
     float r1=smoothstep(.52,.56,road); vec2 tp=fract(vec2(p.x+p.y,p.x-p.y)*1.1)-.5; float tread=smoothstep(.2,.12,abs(tp.x*tp.y)*8.); vec3 pl=vec3(.14,.13,.13)*(.85+.3*mid)*(1.+.3*tread); c=mix(c,pl,r1*.85); float ed=smoothstep(.06,.0,abs(road-.57)); c=mix(c,vec3(.55,.30,.04)*(.6+.5*fine),ed*step(.5,fract((p.x+p.y)*.6))*.8); metal=r1*.5; K=r1*.45;
-    c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.9,1.,1.12),.5); c=mix(c,vec3(.13,.115,.11)*(1.+.8*gr),steep*.8); gl=smoothstep(.06,.0,crack(p*.21+mid*.8))*smoothstep(7.,13.,out1)*.8;`,
+    c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.9,1.,1.12),.5); c=mix(c,vec3(.13,.115,.11)*(1.+.8*gr),steep*.8); if(out1>7.)gl=smoothstep(.06,.0,crack(p*.21+mid*.8))*smoothstep(7.,13.,out1)*.8;`,
   station: `vec2 g4=p/4., id=floor(g4), f4=abs(fract(g4)-.5)*4.; float t=hh(id).x; vec2 g1=p/vec2(t>.5?2.:4.,t>.5?4.:2.); vec2 f1=abs(fract(g1)-.5)*vec2(t>.5?2.:4.,t>.5?4.:2.); vec2 hf=vec2(t>.5?1.:2.,t>.5?2.:1.)-f1; float sub=min(hf.x,hf.y);
-    c=mix(cA,cB,.25+.55*hh(floor(g1)+7.).x)*1.05; c*=.88+.2*mid; c*=.9+.14*vn(vec3(p.x*(t>.5?1.:14.),2.,p.y*(t>.5?14.:1.))); K=.42; metal=.55; float sm=smoothstep(.05,.015,sub); c*=1.-.72*sm; c+=vec3(.05)*smoothstep(.1,.06,sub)*(1.-sm);
+    c=mix(cA,cB,.25+.55*hh(floor(g1)+7.).x)*1.05; c*=.88+.2*mid; c*=.9+.14*vn(p*(t>.5?vec2(1.,14.):vec2(14.,1.))).g; K=.42; metal=.55; float sm=smoothstep(.05,.015,sub); c*=1.-.72*sm; c+=vec3(.05)*smoothstep(.1,.06,sub)*(1.-sm);
     vec2 bo=abs(hf-.2); c=mix(c,vec3(.33),smoothstep(.07,.05,length(bo))*.7); if(t>.9){ float in1=step(max(f4.x,f4.y),1.35); c=mix(c,vec3(.02,.024,.03),in1*step(.45,fract(p.y*2.5))); c=mix(c,vec3(.30,.34,.38),in1*step(1.2,max(f4.x,f4.y))); }
     else if(t<.035){ float in2=step(max(f4.x,f4.y),1.1); gl=in2*step(.95,max(f4.x,f4.y))*.3; }
     float ln=smoothstep(.028,.02,abs(road-.55)); c=mix(c,vec3(.75,.50,.09),ln*(.55+.45*smoothstep(.3,.5,fine))); c=mix(c,c*1.25,smoothstep(.55,.56,road)*.6); float yl=smoothstep(.02,.012,abs(yard-.8)); c=mix(c,vec3(.7,.75,.8),yl*.8);
     float rim=smoothstep(-1.6,-1.55,out1)*step(out1,.05); c=mix(c,mix(vec3(.62,.38,.05),vec3(.03),step(.5,fract((p.x+p.y)*.35))),rim*(.6+.35*fine)); c=mix(c,vec3(.05,.06,.075),steep);`,
   glass: `float ck=crack(p*.32+mid*.35); float fc=hh(floor(p*.32)).x; c=mix(cA,cB,smoothstep(.3,.68,big*.55+mid*.45)); c*=.82+.32*mid; vec3 iri=.5+.5*cos(6.283*(vec3(.0,.33,.67)+big*1.6+mid*.6)); c=mix(c,iri*vec3(.62,.55,.8),.1); c=mix(vec3(dot(c,vec3(.35,.45,.2))),c,.78); c*=.8+.2*smoothstep(0.,.05,ck); c=mix(c,vec3(.74,.66,.92),smoothstep(.05,.0,ck)*.4); K=.35+.3*smoothstep(.4,.6,big); c*=.94+.1*gr;
     float r1=smoothstep(.45,.62,road+(fine-.5)*.2); c=mix(c,vec3(.50,.45,.66),r1*.45); gl=smoothstep(.03,.0,abs(road-.72))*.14; ${STRATA} c=mix(c,mix(cR,cB*1.2,st)*(.85+.25*gr),steep);`,
-  hollow: `float ck=crack(p*.26+mid*.9), ck2=crack(p*.95+4.); c=mix(cA,cB,smoothstep(.34,.68,big*.55+mid*.45)); c*=.78+.4*mid; c*=.7+.3*smoothstep(0.,.1,ck2); c=mix(c,vec3(.19,.12,.27),smoothstep(.5,.78,fb(wp*.4+20.))*.45); c*=.9+.2*gr; K=.25*smoothstep(.45,.65,big);
+  hollow: `float ck=crack(p*.26+mid*.9), ck2=crack(p*.95+4.); c=mix(cA,cB,smoothstep(.34,.68,big*.55+mid*.45)); c*=.78+.4*mid; c*=.7+.3*smoothstep(0.,.1,ck2); c=mix(c,vec3(.19,.12,.27),smoothstep(.5,.78,B.b)*.45); c*=.9+.2*gr; K=.25*smoothstep(.45,.65,big);
     float r1=smoothstep(.45,.66,road+(fine-.5)*.3); c=mix(c,vec3(.20,.155,.29)*(.8+.4*gr),r1*.42); gl=smoothstep(.03,.0,ck)*smoothstep(.52,.64,big)*.16*(1.-r1); ${STRATA} c=mix(c,mix(cR,vec3(.20,.13,.36),st)*(.9+.5*gr),steep); gl+=smoothstep(.05,.0,ck)*smoothstep(4.,12.,out1)*.25;`,
 };
+/** The five places three looks at to soften the edge of a shadow. They turn from pixel to pixel. */
+const TAPS = Array.from({ length: 5 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 5), a = i * 2.399963; return `texture(directionalShadowMap[0],vec3(q.xy+turn*vec2(${(r * Math.cos(a)).toFixed(6)},${(r * Math.sin(a)).toFixed(6)}),q.z))`; }).join('+');
+/** three's own light for rough and metal surfaces, with only what the ground needs: one sun and its soft shadows, one sky and the flashes of explosions. Where nothing shines (K and metal are 0) the faint sheen is a fixed share. */
+const LIGHT = `
+  vec3 V,base,lit=vec3(0.),sheen=vec3(0.); float nv,a2; bool shiny;
+  void beam(vec3 N,vec3 L,vec3 light){
+    float nl=saturate(dot(N,L)); light*=nl; if(!shiny){lit+=light*.957; sheen+=light*.0077/(nl+nv+.001); return;}
+    vec3 H=normalize(L+V),F=F_Schlick(base,1.,saturate(dot(V,H))); float nh=saturate(dot(N,H)),d=nh*nh*(a2-1.)+1.;
+    lit+=light*(1.-F); sheen+=light*F*(a2*.1592/(d*d*max(nl*sqrt(a2+(1.-a2)*nv*nv)+nv*sqrt(a2+(1.-a2)*nl*nl),EPSILON)));
+  }
+  vec3 shade(vec3 N,vec3 c){
+    V=normalize(vViewPosition); nv=saturate(dot(N,V)); shiny=K>.01||metal>.01; base=mix(vec3(.04),c,metal); float r=mix(.97,.14,K); a2=r*r*r*r; vec3 sun=directionalLights[0].color;
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow s=directionalLightShadows[0]; vec3 q=vDirectionalShadowCoord[0].xyz; q.z+=s.shadowBias; float a=interleavedGradientNoise(gl_FragCoord.xy)*PI2; vec2 w=vec2(cos(a),sin(a))*s.shadowRadius/s.shadowMapSize; mat2 turn=mat2(w,-w.y,w.x);
+    if(all(equal(q,clamp(q,0.,1.))))sun*=(${TAPS})*.2;
+    #endif
+    beam(N,directionalLights[0].direction,sun);
+    // Most of the time nothing explodes nearby.
+    if(pointLights[0].color+pointLights[1].color+pointLights[2].color!=vec3(0.))for(int i=0;i<3;i++){IncidentLight q;getPointLightInfo(pointLights[i],-vViewPosition,q);beam(N,q.direction,q.color);}
+    vec3 sky=getHemisphereLightIrradiance(hemisphereLights[0],N)+getIBLIrradiance(N); c*=(1.-metal)/PI; if(!shiny)return (lit+sky*.983)*c+sheen+sky*(.017/PI);
+    vec2 f=textureLod(dfgLUT,vec2(r,nv),0.).rg; float e=f.x+f.y; vec3 one=base*f.x+f.y,avg=base+(1.-base)*.0476,all=one*(1.+avg*(1.-e)/(1.-(1.-e)*avg));
+    return (lit+sky*(1.-.04*f.x-f.y))*c+sheen*(1.+base*(1./e-1.))+(getIndirectLightRadiance(reflect(-V,N),N,r)+getIBLRadiance(V,N,r))*all;
+  }`;
 /** Overall brightness, so units stand out from the ground on every map. */
 const GAIN: Record<BiomeId, number> = { farm: 1.02, mesa: 0.86, jungle: 1.4, tundra: 0.66, foundry: 1.7, station: 1.25, glass: 0.92, hollow: 1.75 };
 const FLAT = new Set<BiomeId>(['mesa', 'tundra', 'foundry', 'glass', 'hollow']);
-function groundMaterial(m: GameMap, detail: boolean, tT: THREE.Texture, tW: THREE.Texture) {
-  const id = m.biome, pal = BIOMES[id].pal, mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: FLAT.has(id) }); const c = (h: string) => ({ value: new THREE.Color(h) }); const kinds = [1, 2, 3, 4].filter((t) => m.terrain.includes(t));
+function groundMaterial(m: GameMap, detail: boolean, kinds: number[], tex: Record<string, THREE.IUniform>) {
+  const id = m.biome, pal = BIOMES[id].pal, mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: FLAT.has(id) }); const c = (h: string) => ({ value: new THREE.Color(h) }); const T = (k: number) => `T.${'xy'[kinds.indexOf(k)]}`;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { cA: c(pal.ground), cB: c(pal.ground2), cC: c(pal.accent), cR: c(pal.rock), uTime, tN: { value: noiseTex() }, tC: { value: cellTex() }, tT: { value: tT }, tW: { value: tW }, uHalf: { value: m.half } });
+    Object.assign(s.uniforms, { cA: c(pal.ground), cB: c(pal.ground2), cC: c(pal.accent), cR: c(pal.rock), uTime, uHalf: { value: m.half }, ...lookups(), ...tex });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vNy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position; vNy=normal.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; varying float vNy; uniform vec3 cA,cB,cC,cR; uniform float uTime,uHalf; uniform sampler2D tT,tW;${LOOKUP}
-      float fb(vec3 p){return vn(p)*.55+vn(p*2.1+3.)*.28+vn(p*4.3+7.)*.17;}
-      float crack(vec2 x){vec2 n=floor(x),f=fract(x);float a=8.,b=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j);vec2 o=hh(n+g);float d=length(g+o-f);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;}
-      // Metres inside each kind of difficult ground, with a wandering edge. Everything below leaves out what is too far away to show.
-      vec4 land(vec2 p){ vec4 far=(texture2D(tT,(p+uHalf)/(2.*uHalf))-.5)*4.; if(max(max(far.x,far.y),max(far.z,far.w))<-1.7)return vec4(-2.); vec2 w=(vec2(vn(vec3(p*.6,3.)),vn(vec3(p*.6,47.)))-.5)*.9; vec4 t=(texture2D(tT,(p+w+uHalf)/(2.*uHalf))-.5)*4.; vec2 e=abs(p)-uHalf; return max(e.x,e.y)>.4?vec4(-2.):t+(vn(vec3(p*2.9,9.))-.5)*.26; }
-      float K=0.,metal=0.,gl=0.; vec4 T=vec4(-2.);
-      float gBump(vec3 p,vec4 t){ float h=${id === 'station' ? 'vn(p*3.)*.04' : 'fb(p*.9)*.6+vn(p*5.)*.25'};
-        ${kinds.includes(1) ? 'if(t.x>-.4){ float s=smoothstep(-.4,.9,t.x); h=mix(h,.55+.16*sin(p.x*2.6+p.z*1.1+vn(p*.6)*7.)+fb(p*.8)*.35,s); h+=s*.35; }' : ''}
-        ${kinds.includes(2) ? 'if(t.y>-.3){ float u=smoothstep(-.3,.5,t.y); h=mix(h,vn(p*1.1)*.22,u)-u*.35; }' : ''}
-        ${kinds.includes(3) ? 'if(t.z>-.2){ float v=smoothstep(-.2,.3,t.z); h=mix(h,vn(p*.5)*.12,v)-v*.18; }' : ''}
-        ${kinds.includes(4) ? 'if(t.w>-.3){ float l=smoothstep(-.3,.4,t.w); h=mix(h,smoothstep(0.,.22,crack(p.xz*.62+vn(p*.7)*.8))*.55,l)-l*.45; }' : ''} return h; }`)
+      varying vec3 vW; varying float vNy; uniform vec3 cA,cB,cC,cR; uniform float uTime,uHalf; uniform sampler2D tB,tS,tT,tW;${LOOKUP} ${spread(m.half)}
+      float K=0.,metal=0.,gl=0.,LV=0.; vec2 T=vec2(-2.), slope;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 wp=vW, c; vec2 p=vW.xz; float big=fb(wp*.045+1.7), mid=fb(wp*.16+9.), fine=vn(wp*2.6), gr=vn(wp*9.); vec2 oe=abs(p)-uHalf; float out1=max(oe.x,oe.y);
+        vec3 c; vec2 p=vW.xz, q=p+vW.y*vec2(.73,.61); vec4 B=texture2D(tB,spread(p)); float big=B.r, mid=B.g, fine=vn(q*2.6).r, gr=vn(q*9.).r; slope=(texture2D(tS,p/${SPAN}).rg-.5)${id === 'station' ? '*.1' : ''}; vec2 oe=abs(p)-uHalf; float out1=max(oe.x,oe.y);
         vec4 W=out1>0.?vec4(0.):texture2D(tW,(p+uHalf)/(2.*uHalf)); float plough=W.r, road=W.g, yard=W.a, rut=(1.-road)*4.+(fine-.5)*.3, steep=smoothstep(.93,.74,vNy);
         ${LOOK[id]}
         c*=mix(1.,.6,pow(W.b,2.2)); ${id === 'station' ? '' : 'c*=out1>0.?mix(.62,.8,smoothstep(3.,14.,out1)):mix(1.,.72,smoothstep(-2.2,0.,out1));'}
-        ${kinds.length ? 'T=land(p);' : ''}
-        ${kinds.includes(1) ? `if(T.x>-.9){ float a=smoothstep(-.5,.45,T.x); float rp=sin(p.x*2.6+p.y*1.1+vn(wp*.6)*7.); vec3 sd=mix(${id === 'glass' ? 'vec3(.70,.43,.33),vec3(.92,.66,.48)' : 'vec3(.74,.50,.24),vec3(.92,.70,.39)'},.5+.35*rp+.3*(mid-.5)); sd*=.93+.12*gr; c*=1.-.3*smoothstep(-.9,-.1,T.x)*(1.-a); c=mix(c,sd*${id === 'glass' ? '1.0' : '1.12'},a); K*=1.-a; gl*=1.-a; }` : ''}
-        ${kinds.includes(2) ? `if(T.y>-.28){ float a=smoothstep(-.28,.22,T.y); float pud=smoothstep(.42,.56,fb(wp*.55+3.)); vec3 md=mix(${id === 'hollow' ? 'vec3(.13,.03,.13),vec3(.045,.012,.06)' : 'vec3(.15,.083,.036),vec3(.055,.034,.018)'},pud)*(.8+.4*fine); c=mix(c,md,a); c=mix(c,${id === 'hollow' ? 'vec3(.42,.16,.42)' : 'vec3(.33,.22,.11)'},smoothstep(.34,.05,abs(T.y-.12))*.55); K=mix(K,mix(.62,.97,pud),a); gl*=1.-a; metal*=1.-a; }` : ''}
+        ${kinds.length ? `if(out1<.4){ vec4 t=texture2D(tT,p/(2.*uHalf)+.5); if(max(t.r,t.g)>.2){ T=(t.rg-.5)*4.+wander(p); ${kinds.map((k) => `{ float d=${T(k)}; slope*=(${KEEP[k]}); }`).join('')} slope+=t.ba-.5; } }` : ''}
+        ${kinds.includes(1) ? `if(${T(1)}>-.9){ float a=smoothstep(-.5,.45,${T(1)}); float rp=sin(p.x*2.6+p.y*1.1+vn(p*.6).r*7.); vec3 sd=mix(${id === 'glass' ? 'vec3(.70,.43,.33),vec3(.92,.66,.48)' : 'vec3(.74,.50,.24),vec3(.92,.70,.39)'},.5+.35*rp+.3*(mid-.5)); sd*=.93+.12*gr; c*=1.-.3*smoothstep(-.9,-.1,${T(1)})*(1.-a); c=mix(c,sd*${id === 'glass' ? '1.0' : '1.12'},a); K*=1.-a; gl*=1.-a; }` : ''}
+        ${kinds.includes(2) ? `if(${T(2)}>-.28){ float a=smoothstep(-.28,.22,${T(2)}); float pud=smoothstep(.42,.56,B.a); vec3 md=mix(${id === 'hollow' ? 'vec3(.13,.03,.13),vec3(.045,.012,.06)' : 'vec3(.15,.083,.036),vec3(.055,.034,.018)'},pud)*(.8+.4*fine); c=mix(c,md,a); c=mix(c,${id === 'hollow' ? 'vec3(.42,.16,.42)' : 'vec3(.33,.22,.11)'},smoothstep(.34,.05,abs(${T(2)}-.12))*.55); K=mix(K,mix(.62,.97,pud),a); gl*=1.-a; metal*=1.-a; }` : ''}
         ${kinds.includes(3) ? (id === 'station'
-          ? 'if(T.z>-.14){ float a=smoothstep(-.14,.1,T.z); float sw=fb(wp*.5+vec3(uTime*.04,0.,fb(wp*.9)*1.6)); vec3 co=mix(vec3(.0,.17,.24),vec3(.02,.44,.47),smoothstep(.3,.62,sw)); co=mix(co,vec3(.45,.85,.82),smoothstep(.025,.0,abs(sw-.5))*.5+smoothstep(.13,.02,abs(T.z-.1))*.9); c=mix(c,co,a*.9); K=mix(K,.97,a); metal*=1.-a; gl=mix(gl,.10,a); }'
-          : 'if(T.z>-.42){ float a=smoothstep(-.16,.14,T.z); float k1=crack(p*.34+mid*.6), k2=crack(p*.95+7.); vec3 ic=mix(vec3(.16,.42,.58),vec3(.36,.66,.80),fb(wp*.3+5.)); ic=mix(ic,vec3(.92,.98,1.),smoothstep(.035,.0,k1)*.85+smoothstep(.03,.0,k2)*.35); c=mix(c,ic,a); c=mix(c,vec3(.97,.99,1.),smoothstep(.3,.05,abs(T.z+.12))*.6); K=mix(K,.95,a); }') : ''}
-        ${kinds.includes(4) ? `if(T.w>-.8){ float a=smoothstep(-.2,.18,T.w); vec2 q=p*.62+vn(wp*.7)*.8; float k1=crack(q); float hot=smoothstep(.13,.0,k1); vec3 cr=mix(vec3(.05,.03,.028),vec3(.14,.07,.05),fine); c=mix(c,cr,a); c*=1.-.5*smoothstep(-.8,-.1,T.w)*(1.-a); K=mix(K,.3,a); metal*=1.-a; gl*=1.-a; float fl=.75+.35*sin(uTime*1.1+mid*14.); LV=(hot*fl+.025+.05*fb(wp*.8+uTime*.08)+.45*smoothstep(.26,.03,abs(T.w-.12)))*a; }` : ''}
+          ? `if(${T(3)}>-.14){ float a=smoothstep(-.14,.1,${T(3)}); float sw=fb(p*.5+vec2(uTime*.04,fb(p*.9)*1.6)); vec3 co=mix(vec3(.0,.17,.24),vec3(.02,.44,.47),smoothstep(.3,.62,sw)); co=mix(co,vec3(.45,.85,.82),smoothstep(.025,.0,abs(sw-.5))*.5+smoothstep(.13,.02,abs(${T(3)}-.1))*.9); c=mix(c,co,a*.9); K=mix(K,.97,a); metal*=1.-a; gl=mix(gl,.10,a); }`
+          : `if(${T(3)}>-.42){ float a=smoothstep(-.16,.14,${T(3)}); float k1=crack(p*.34+mid*.6), k2=crack(p*.95+7.); vec3 ic=mix(vec3(.16,.42,.58),vec3(.36,.66,.80),B.a); ic=mix(ic,vec3(.92,.98,1.),smoothstep(.035,.0,k1)*.85+smoothstep(.03,.0,k2)*.35); c=mix(c,ic,a); c=mix(c,vec3(.97,.99,1.),smoothstep(.3,.05,abs(${T(3)}+.12))*.6); K=mix(K,.95,a); }`) : ''}
+        ${kinds.includes(4) ? `if(${T(4)}>-.8){ float a=smoothstep(-.2,.18,${T(4)}); vec2 u=p*.62; float k1=crack(u+vn(p*.7).r*.8); float hot=smoothstep(.13,.0,k1); vec3 cr=mix(vec3(.05,.03,.028),vec3(.14,.07,.05),fine); c=mix(c,cr,a); c*=1.-.5*smoothstep(-.8,-.1,${T(4)})*(1.-a); K=mix(K,.3,a); metal*=1.-a; gl*=1.-a; float fl=.75+.35*sin(uTime*1.1+mid*14.); LV=(hot*fl+.025+.05*fb(p*.8+uTime*.08)+.45*smoothstep(.26,.03,abs(${T(4)}-.12)))*a;
+          ${detail ? `vec2 e=vec2(.12,0.); slope+=(smoothstep(0.,.22,k1)-vec2(smoothstep(0.,.22,crack(u+e*.62+vn((p+e)*.7).r*.8)),smoothstep(0.,.22,crack(u+e.yx*.62+vn((p+e.yx)*.7).r*.8))))*smoothstep(-.3,.4,${T(4)})*.55/${SLOPE};` : ''} }` : ''}
         diffuseColor.rgb=(c*c*(3.-2.*c)*.25+c*.42)*${GAIN[id].toFixed(2)};`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.97,.14,K);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metal;')
-      .replace('#include <normal_fragment_maps>', detail ? '#include <normal_fragment_maps>\n{ vec3 q0=vec3(vW.x,0.,vW.z); float e=.12; float h0=gBump(q0,T),hx=gBump(q0+vec3(e,0,0),' + (kinds.length ? 'land(p+vec2(e,0.))' : 'T') + '),hz=gBump(q0+vec3(0,0,e),' + (kinds.length ? 'land(p+vec2(0.,e))' : 'T') + '); normal=normalize(normal+(viewMatrix*vec4(vec3(h0-hx,0.,h0-hz)*1.6,0.)).xyz); }' : '#include <normal_fragment_maps>')
-      // Most of the time nothing explodes nearby, and a light that is off adds nothing.
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct(', 'if (directLight.visible) RE_Direct('))
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=' + (id === 'station' ? 'mix(cC,vec3(.1,.75,.7),step(0.,T.z))' : 'cC') + '*gl*(1.+.35*sin(uTime*1.3+vW.x*.3+vW.z*.2)); totalEmissiveRadiance+=mix(vec3(1.,.13,.01),vec3(1.,.55,.12),clamp(LV,0.,1.))*LV*1.7;')
-      .replace('float K=0.,', 'float LV=0.,K=0.,');
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${detail ? `normal=normalize(normal+(viewMatrix*vec4(vec3(slope.x,0.,slope.y)*${SLOPE}*1.6,0.)).xyz);` : ''}`)
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n#include <shadowmap_pars_fragment>' + LIGHT).replace('#include <shadowmap_pars_fragment>\n#include <bumpmap', '#include <bumpmap')
+      .replace('#include <lights_physical_fragment>', 'reflectedLight.directDiffuse=shade(normal,diffuseColor.rgb);').replace(/#include <lights_fragment_\w+>/g, '')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=' + (id === 'station' ? 'mix(cC,vec3(.1,.75,.7),step(0.,' + T(3) + '))' : 'cC') + '*gl*(1.+.35*sin(uTime*1.3+vW.x*.3+vW.z*.2)); totalEmissiveRadiance+=mix(vec3(1.,.13,.01),vec3(1.,.55,.12),clamp(LV,0.,1.))*LV*1.7;');
   };
   mat.customProgramCacheKey = () => ['ground', id, detail, kinds].join(); return mat;
 }
@@ -169,16 +169,16 @@ function space() {
         c+=vec3(.85,.92,1.)*(st(p,.3)*.8+st(p+40.,.62)*.45+st(p+90.,.13)*.9);
         float R=230.; float d=length(p-vec2(185.,125.)); float lit=smoothstep(-.35,.95,dot(normalize(p-vec2(185.,125.)),normalize(vec2(-.6,-.8)))); float in1=smoothstep(R*.62+.6,R*.62-.6,d); vec2 q=p*.03; float cl=fb(q*1.3+fb(q*2.)*1.6+uTime*.004); vec3 pl=mix(vec3(.02,.075,.16),vec3(.10,.17,.12),smoothstep(.5,.56,fb(q+20.))); pl=mix(pl,vec3(.62,.70,.78),smoothstep(.5,.72,cl)*.8); pl*=.06+lit*smoothstep(0.,R*.62,d)*.85; pl+=vec3(.12,.35,.7)*pow(clamp(d/(R*.62),0.,1.),14.)*lit; c=mix(c,pl,in1); c+=vec3(.10,.32,.75)*exp(-max(0.,d-R*.62)*.14)*(1.-in1)*lit*.8;
         gl_FragColor=vec4(c,1.);}` });
-  const g = new THREE.PlaneGeometry(1100, 1100); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.y = -70; o.renderOrder = -1; o.frustumCulled = false; return o;
+  const g = new THREE.PlaneGeometry(1100, 1100); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.y = -70; /* Last, because the deck hides most of it. */ o.renderOrder = 1; o.frustumCulled = false; return o;
 }
 
 /** Ground, buildings, obstacles and dressing for one map. Collision lives in map.solids; nothing here changes it. */
 export class Scenery {
-  group = new THREE.Group(); private mat = creatureMaterial(0.16); private depth = animDepth(); private batches = new Map<string, StillBatch>(); private blades: Batch | null = null; private ground: THREE.Mesh; private tex: THREE.Texture[]; private sky: ReturnType<typeof space> | null = null;
+  group = new THREE.Group(); private mat = creatureMaterial(0.16); private depth = animDepth(); private batches = new Map<string, StillBatch>(); private blades: Batch | null = null; private ground: THREE.Mesh; private baked: { dispose(): void }[] = []; private tex = { tB: { value: null as THREE.Texture | null }, tS: { value: null as THREE.Texture | null }, tT: { value: null as THREE.Texture | null }, tW: { value: null as THREE.Texture | null } }; private sky: ReturnType<typeof space> | null = null;
   /** Where each standing building sits in its batch. */
   private slot = new Map<Solid, { b: StillBatch; i: number }>(); private wrecks = new Map<string, StillBatch>(); private mills: Solid[] = []; private t = 0;
-  constructor(public map: GameMap, detail: boolean) {
-    const { half, biome: id } = map, r = new RNG(map.seed + 99); this.tex = [terrainTex(map), wearTex(map)]; this.ground = new THREE.Mesh(groundGeo(id, half), groundMaterial(map, detail, this.tex[0], this.tex[1])); this.ground.receiveShadow = true; this.group.add(this.ground);
+  constructor(public map: GameMap, detail: boolean, private gl: THREE.WebGLRenderer) {
+    const { half, biome: id } = map, r = new RNG(map.seed + 99), kinds = [1, 2, 3, 4].filter((t) => map.terrain.includes(t)); this.ground = new THREE.Mesh(groundGeo(id, half), groundMaterial(map, detail, kinds, this.tex)); this.tex.tW.value = wearTex(map); this.bake(); this.ground.receiveShadow = true; this.group.add(this.ground);
     const todo = new Map<string, { id: string; v: number; at: (number | Solid)[][] }>(); const put = (pid: string, v: number, x: number, y: number, z: number, ry: number, s = 1, sy = s, tilt = 0, solid?: Solid) => { v %= variants(id, pid); const key = pid + v; let e = todo.get(key); if (!e) todo.set(key, (e = { id: pid, v, at: [] })); e.at.push(solid ? [x, y, z, ry, s, sy, tilt, solid] : [x, y, z, ry, s, sy, tilt]); };
     for (const s of map.solids) { const ry = s.kind === 'struct' ? -s.rot * Math.PI / 2 : s.kind === 'fence' ? s.rot * Math.PI / 2 : s.rot; put(s.id, s.v, s.x, 0, s.z, ry, 1, 1, 0, s.kind === 'struct' ? s : undefined); if (s.id === 'W' && id === 'farm') this.mills.push(s); }
     for (const d of map.decor) { /* one crop per field */ const i = clamp(Math.floor((d.x + half) / TILE), 0, map.n - 1), j = clamp(Math.floor((d.z + half) / TILE), 0, map.n - 1); if (map.terrain[j * map.n + i] > 1) continue; put(d.id, d.id === 'crop' ? Math.floor(i / 14) + Math.floor(j / 14) * 2 : d.v, d.x, 0, d.z, d.rot, d.s); }
@@ -186,6 +186,11 @@ export class Scenery {
     for (const [key, e] of todo) { const b = this.batch(key, e.id, e.v, e.at.length); for (const a of e.at) { const i = place(b, a[0] as number, a[1] as number, a[2] as number, a[3] as number, a[4] as number, a[5] as number, a[4] as number, a[6] as number); if (a[7]) this.slot.set(a[7] as Solid, { b, i }); } }
     if (this.mills.length) this.group.add((this.blades = new Batch(prop(id, 'W-blades', 0), this.mills.length, this.mat, this.depth)).mesh);
     if (id === 'station') { this.sky = space(); this.group.add(this.sky); }
+  }
+  /** Works out what never changes about the ground. Needed again once the graphics card has lost it. */
+  bake() {
+    const { map, gl: r, tex } = this, { half, biome: id } = map, kinds = [1, 2, 3, 4].filter((t) => map.terrain.includes(t)), plate = id === 'station'; for (const t of this.baked) t.dispose();
+    const all = [broad(r, id, half, this.ground.geometry, 4), bumps(r, plate)]; if (kinds.length) { const plain = terrainTex(map); all.push(rough(r, half, kinds, plate, plain, 3)); plain.dispose(); } this.baked = all; [tex.tB.value, tex.tS.value, tex.tT.value = null] = all.map((t) => t.texture);
   }
   private batch(key: string, pid: string, v: number, cap: number) { const b = new StillBatch(prop(this.map.biome, pid, v), cap, this.mat, this.depth); if (pid === 'clutter' || pid === 'crop') b.mesh.castShadow = false; this.batches.set(key, b); this.group.add(b.mesh); return b; }
   /** Dressing on the land outside, from the same models so it adds no draw calls. The near side gets only low pieces. */
@@ -215,5 +220,5 @@ export class Scenery {
     const at = this.slot.get(s); if (!at) return; this.slot.delete(s); at.b.drop(at.i); this.mills = this.mills.filter((m) => m !== s);
     let w = this.wrecks.get(s.id); if (!w) this.wrecks.set(s.id, (w = this.batch('ruin' + s.id, s.id + '-ruin', 0, this.map.solids.filter((o) => o.id === s.id).length))); place(w, s.x, 0, s.z, -s.rot * Math.PI / 2);
   }
-  dispose(): void { for (const b of this.batches.values()) b.dispose(); this.blades?.dispose(); for (const t of this.tex) t.dispose(); this.ground.geometry.dispose(); (this.ground.material as THREE.Material).dispose(); if (this.sky) { this.sky.geometry.dispose(); this.sky.material.dispose(); } this.mat.dispose(); this.depth.dispose(); }
+  dispose(): void { for (const b of this.batches.values()) b.dispose(); this.blades?.dispose(); for (const t of this.baked) t.dispose(); this.tex.tW.value?.dispose(); this.ground.geometry.dispose(); (this.ground.material as THREE.Material).dispose(); if (this.sky) { this.sky.geometry.dispose(); this.sky.material.dispose(); } this.mat.dispose(); this.depth.dispose(); }
 }
