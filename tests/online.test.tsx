@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { encode, loadSave, storeSave } from '../src/core/save';
 import { STARTERS, newSave } from '../src/game/workshop';
 import { App } from '../src/ui/app';
-import { startOnline, type Shared } from '../src/ui/online';
+import { reach, startOnline, type Shared } from '../src/ui/online';
 import { G, go, refresh } from '../src/ui/state';
 
 vi.mock('../src/audio/audio', () => ({ audio: { play: () => { }, apply: () => { }, vol: {}, mood: '' } }));
@@ -18,10 +18,36 @@ const wait = () => new Promise((r) => setTimeout(r, 60)); const text = () => doc
 const press = async (label: string) => { const b = [...document.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent!.includes(label)); expect(b, label).toBeTruthy(); b!.click(); await wait(); };
 
 beforeEach(async () => { localStorage.clear(); check.mockClear(); await startOnline(async () => shared); G.save = null; go('title'); render(<App />, document.body); await wait(); });
-afterEach(() => { tell({ signedIn: false, status: null }); render(null, document.body); document.body.innerHTML = ''; });
+const connect = (on: boolean) => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(on); dispatchEvent(new Event(on ? 'online' : 'offline')); };
+afterEach(() => { vi.restoreAllMocks(); tell({ signedIn: false, status: null }); render(null, document.body); document.body.innerHTML = ''; });
 
 it('offers sign-in, and says so when it can’t load', async () => {
   expect(text()).toContain('Sign in to save your workshops online'); signIn.mockRejectedValueOnce(new Error('No connection')); await press('Sign in'); expect(text()).toContain('Sign-in didn’t load');
+});
+
+it('signs in by itself when a game that started offline gets a connection, even in a battle', async () => {
+  document.cookie = '__client_uat=1'; connect(false); let reached = false; const load = vi.fn(async () => { if (!reached) throw new Error('No connection'); return shared; }); await startOnline(load); await wait(); expect(text()).toContain('No connection to your account'); expect(text()).not.toContain('Sign in');
+  const open = vi.spyOn(shared, 'openAccount'); storeSave(workshop('Ada')); G.save = loadSave(1); G.screen = 'battle'; reached = true; connect(true); await wait(); expect(open).toHaveBeenCalledOnce(); expect(G.screen).toBe('battle'); expect(G.save!.callsign).toBe('Ada');
+  connect(true); await wait(); expect(open).toHaveBeenCalledOnce(); document.cookie = '__client_uat=0'; go('title'); tell({ signedIn: true, status: 'saved' }); await wait(); expect(text()).toContain('saved online');
+});
+
+it('keeps trying while the connection comes back unnoticed', async () => {
+  vi.useFakeTimers(); try { const load = vi.fn(async () => shared).mockRejectedValueOnce(new Error('No connection')).mockRejectedValueOnce(new Error('No connection')); await startOnline(load); await vi.advanceTimersByTimeAsync(60_000); expect(load).toHaveBeenCalledTimes(3); await vi.advanceTimersByTimeAsync(3_600_000); expect(load).toHaveBeenCalledTimes(3); } finally { vi.useRealTimers(); }
+});
+
+it('only counts the script as reached when every file it imports is', async () => {
+  const files: Record<string, string> = { '/a/account.js': "import { b } from './b.js'", '/a/b.js': "import { c } from '../c.js'\nimport { a } from './account.js'" }; vi.stubGlobal('fetch', async (url: string) => { const t = files[new URL(url).pathname]; return new Response(t ?? '', { status: t === undefined ? 503 : 200 }); });
+  try { await expect(reach('https://studio.test/a/account.js')).rejects.toThrow('c.js'); files['/c.js'] = 'export const c = 1'; await reach('https://studio.test/a/account.js'); } finally { vi.unstubAllGlobals(); }
+});
+
+it('says what needs a connection instead of leaving for it', async () => {
+  const follow = () => { const e = new MouseEvent('click', { bubbles: true, cancelable: true }); document.querySelector('a[href="/"]')!.dispatchEvent(e); return e; };
+  connect(false); await wait(); expect(text()).toContain('you can’t sign in right now'); expect(follow().defaultPrevented).toBe(true); await wait(); expect(text()).toContain('needs an internet connection'); await press('OK');
+  connect(true); await wait(); expect(text()).toContain('Sign in to save your workshops online');
+});
+
+it('keeps a damaged workshop where it is until the online one can be fetched', async () => {
+  localStorage.setItem('riftwright:slot1', 'damaged'); tell({ signedIn: true, status: 'unreadable' }); connect(false); await wait(); await press('Get online copy'); expect(text()).toContain('needs an internet connection'); expect(localStorage.getItem('riftwright:slot1')).toBe('damaged');
 });
 
 it('gives and takes workshops as they are stored', async () => {
@@ -59,8 +85,12 @@ it('says why a workshop isn’t online, also for a reason it doesn’t know', as
 
 it('asks which of two versions to use, or leaves it for later', async () => {
   const clash = { here: encode({ ...workshop('Ada'), valor: 5 }), online: encode({ ...workshop('Ada'), valor: 70 }), savedAt: Date.now() };
-  let answer = game.choose(clash); await wait(); expect(text()).toContain('5 Valor'); expect(text()).toContain('70 Valor'); await press('Online'); expect(await answer).toBe('online'); expect(G.modal).toBeNull();
+  let answer = game.choose(clash); await wait(); expect(text()).toContain('5 Valor'); expect(text()).toContain('70 Valor'); expect(text()).toContain('played on two devices'); await press('Online'); expect(await answer).toBe('online'); expect(G.modal).toBeNull();
   tell({ signedIn: true, status: 'waiting' }); await wait(); answer = game.choose(clash); await wait(); await press('Decide later'); expect(await answer).toBeUndefined(); check.mockClear(); await wait(); expect(check).not.toHaveBeenCalled(); await press('Choose'); expect(check).toHaveBeenCalled();
+});
+
+it('says when the two are different workshops', async () => {
+  const answer = game.choose({ here: encode(workshop('Ada')), online: encode({ ...workshop('Bo'), created: 1 }), savedAt: Date.now() }); await wait(); expect(text()).toContain('no empty bay for both'); await press('On this device'); expect(await answer).toBe('here');
 });
 
 it('makes room for a newer version, but not in a battle or on its results', async () => {

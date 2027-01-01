@@ -14,7 +14,7 @@ import { G, click, go, modal, persist, setSettings } from './state';
 import { Btn, Icon, Plate, SLOT_ICON, Window, leave } from './kit';
 import { fielded, runOver } from './counts';
 import { goStation } from './home';
-import { Online, online } from './online';
+import { Online, connected, online } from './online';
 import { useBack } from './nav';
 
 /** How a workshop is described, here and on the account page. */
@@ -31,9 +31,9 @@ function Slots() {
 }
 /** A bay whose workshop can't be opened. It must not look empty, because a new workshop there would replace a good one online. */
 function Closed({ n }: { n: number }) {
-  if (trouble(n) === 'newer') return <div class="sv shut"><div class="main"><b>Newer workshop</b><small>It was saved by a newer version of the game. Reload the page to open it.</small></div><div class="ops"><Btn kind="ghost" onClick={() => location.reload()}>Reload</Btn></div></div>;
+  if (trouble(n) === 'newer') return <div class="sv shut"><div class="main"><b>Newer workshop</b><small>It was saved by a newer version of the game. Reload the page to open it.</small></div><div class="ops"><Btn kind="ghost" onClick={() => { if (connected('The newer version')) location.reload(); }}>Reload</Btn></div></div>;
   const empty = () => modal(() => <div class="ask"><h2>Empty bay {n}?</h2><p>The workshop in it is damaged and can’t be opened. If it was also saved in your account, it comes back when you sign in.</p><div class="row"><Btn first onClick={() => modal(null)}>Leave it</Btn><Btn kind="bad" onClick={() => { modal(null); online.recover(n); }}>Empty it</Btn></div></div>);
-  return <div class="sv shut"><div class="main"><b>Damaged workshop</b><small>{online.signedIn ? 'It can’t be opened here. Your account may still have a good copy.' : 'It can’t be opened. If you have an account, sign in to get your online copy.'}</small></div><div class="ops">{online.signedIn ? <Btn kind="ghost" onClick={() => online.recover(n)}>Get online copy</Btn> : <Btn kind="ghost" onClick={empty}>Empty bay</Btn>}</div></div>;
+  return <div class="sv shut"><div class="main"><b>Damaged workshop</b><small>{online.signedIn ? 'It can’t be opened here. Your account may still have a good copy.' : 'It can’t be opened. If you have an account, sign in to get your online copy.'}</small></div><div class="ops">{online.signedIn ? <Btn kind="ghost" onClick={() => { if (connected('Your online copy')) online.recover(n); }}>Get online copy</Btn> : <Btn kind="ghost" onClick={empty}>Empty bay</Btn>}</div></div>;
 }
 const Export = ({ s }: { s: Save }) => { const code = exportCode(s); const [ok, set] = useState(false); return <div class="ask"><h2>Export workshop</h2><p>Keep this code somewhere safe. Import it on any machine to carry on.</p><textarea {...leave} readOnly rows={5} value={code} onFocus={(e) => (e.target as HTMLTextAreaElement).select()} /><div class="row"><Btn kind="go" onClick={() => { navigator.clipboard?.writeText(code).then(() => set(true), () => { }); }}>{ok ? 'Copied' : 'Copy code'}</Btn><Btn onClick={() => modal(null)}>Done</Btn></div></div>; };
 const Import = ({ n }: { n: number }) => { const [t, set] = useState(''); const [bad, setBad] = useState(false); return <div class="ask"><h2>Import workshop</h2><p>Paste an export code. It goes into bay {n}.</p><textarea {...leave} rows={5} value={t} onInput={(e) => { set((e.target as HTMLTextAreaElement).value); setBad(false); }} />{bad && <p class="bad">That code is damaged or incomplete. Copy the whole thing and try again.</p>}<div class="row"><Btn kind="go" onClick={() => { const s = importCode(t); if (!s) { audio.play('error'); return setBad(true); } if (slotText(n) !== null) return taken(n); s.slot = n; storeSave(s); modal(null); online.changed(); }}>Import</Btn><Btn onClick={() => modal(null)}>Cancel</Btn></div></div>; };
