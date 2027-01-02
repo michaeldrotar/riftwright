@@ -32,6 +32,8 @@ export const slotText = (slot: number): string | null | undefined => { const bot
 export const trouble = (slot: number) => slotText(slot) !== undefined ? null : [read(`slot${slot}`), read(`slot${slot}:bak`)].some(newer) ? 'newer' : 'damaged';
 /** Empties a damaged slot. What was in it is kept under another key. */
 export const setAside = (slot: number) => { const ok = write(`slot${slot}:damaged`, read(`slot${slot}`) ?? read(`slot${slot}:bak`) ?? ''); if (ok) eraseSave(slot); return ok; };
+/** Lets go of the copy of a workshop that another one took the place of. */
+export const dropBackup = (slot: number) => { try { localStorage.removeItem(`${KEY}:slot${slot}:bak`); } catch { /* storage unavailable */ } };
 export const eraseSave = (slot: number) => { try { localStorage.removeItem(`${KEY}:slot${slot}`); localStorage.removeItem(`${KEY}:slot${slot}:bak`); } catch { /* storage unavailable */ } };
 export const exportCode = (s: Save) => 'RW1.' + btoa(unescape(encodeURIComponent(encode(s))));
 export const importCode = (t: string): Save | null => { try { const b = t.trim(); return b.startsWith('RW1.') ? decode(decodeURIComponent(escape(atob(b.slice(4))))) : null; } catch { return null; } };

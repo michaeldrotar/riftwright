@@ -11,9 +11,10 @@ vi.mock('../src/audio/audio', () => ({ audio: { play: () => { }, apply: () => { 
 vi.mock('../src/ui/home', () => ({ Home: () => <p>Workshop</p>, goStation: () => { } }));
 
 /** The game as the studio's shared script sees it, and what that script tells the game. */
-type Game = { read(slot: string): string | null | undefined; write(slot: string, text: string | null): boolean; idle(): boolean; describe(text: string): string; progress(text: string): string; score(text: string): number; started(text: string): unknown; choose(c: { here: string; online: string; savedAt: number }): Promise<string | undefined>; adopt(texts: string[]): Promise<boolean> };
+type Game = { read(slot: string): string | null | undefined; write(slot: string, text: string | null): boolean; idle(): boolean; describe(text: string): string; progress(text: string): string; score(text: string): number; started(text: string): unknown; choose(c: { here: string; online: string; savedAt: number }): Promise<string | undefined> };
 let game: Game, tell: (s: { signedIn: boolean; status: any }) => void; const check = vi.fn(async () => { }), signIn = vi.fn(async () => { });
-const shared: Shared = { available: true, ACCOUNT_PAGE: 'https://studio.test/account', openAccount: (g, f) => { game = g as Game; tell = f; return { usedBefore: () => false, signIn, check }; } };
+const shared: Shared = { available: true, ACCOUNT_PAGE: 'https://studio.test/account', openAccount: (g, f) => { game = g as Game; tell = f; return { usedBefore: () => false, left: () => left, signIn, check }; } };
+let left: 'out' | 'ended' | null = null;
 const wait = () => new Promise((r) => setTimeout(r, 60)); const text = () => document.body.textContent; const workshop = (name: string, slot = 1) => newSave(slot, STARTERS[0], name);
 const press = async (label: string) => { const b = [...document.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent!.includes(label)); expect(b, label).toBeTruthy(); b!.click(); await wait(); };
 
@@ -111,6 +112,10 @@ it('makes room for a newer version, but not in a battle or on its results', asyn
   go('home'); await wait(); expect([G.screen, G.save]).toEqual(['title', null]); expect(game.idle()).toBe(true); expect(check).toHaveBeenCalled();
 });
 
-it('only copies another player’s workshops when asked to', async () => {
-  const texts = [encode(workshop('Ada'))]; let answer = game.adopt(texts); await wait(); await press('Leave them'); expect(await answer).toBe(false); answer = game.adopt(texts); await wait(); await press('Copy them'); expect(await answer).toBe(true);
+it('says where the workshops of someone who isn’t signed in are', async () => {
+  left = 'out'; refresh(); await wait(); expect(text()).toContain('You’re signed out. Your workshops are safe here.'); left = 'ended'; refresh(); await wait(); expect(text()).toContain('You’re not signed in. Your workshops are only being saved here.'); left = null;
+});
+
+it('keeps no copy of someone’s workshop under one of somebody else', () => {
+  const ada = encode({ ...workshop('Ada'), created: 1 }), bo = encode({ ...workshop('Bo'), created: 2 }); game.write('1', ada); game.write('1', bo); localStorage.setItem('riftwright:slot1', 'damaged'); expect(game.read('1')).toBeUndefined();
 });

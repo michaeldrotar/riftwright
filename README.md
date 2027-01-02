@@ -64,7 +64,7 @@ The game adds these events through [`src/core/report.ts`](src/core/report.ts). E
 
 Three slots in the browser's local storage. Export and import codes are on the title screen. When a workshop is open in two tabs, the one that saves first keeps it and the other closes its copy ([`src/ui/tabs.tsx`](src/ui/tabs.tsx)). Saves from the game’s old address, michaeldrotar.com/riftwright, arrive through [`src/moved.ts`](src/moved.ts), which both the homepage and the game load first.
 
-Players who sign in also keep them in their [Stay Put Games account](https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account), through [`src/ui/online.tsx`](src/ui/online.tsx). Without a connection the game keeps saving in the browser, and the account catches up by itself once it is back. To try it locally, run the studio site and its save store as that link describes, then start the game with `VITE_ACCOUNT` set to the address of the local `account.js`.
+Players who sign in also keep them in their [Stay Put Games account](https://github.com/michaeldrotar/stay-put-games#keep-saves-in-an-account), through [`src/ui/online.tsx`](src/ui/online.tsx). Without a connection the game keeps saving in the browser, and the account catches up by itself once it is back. Workshops are put away when their player signs out and come back when they sign in again, and the title screen says so. To try it locally, run the studio site and its save store as that link describes, then start the game with `VITE_ACCOUNT` set to the address of the local `account.js`.
 
 ## Code
 

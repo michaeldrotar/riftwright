@@ -36,6 +36,10 @@ it('closes an old workshop as soon as another tab changes or erases it', async (
   await press('OK'); await press('Ada'); elsewhere(null); await wait(); expect(G.save).toBeNull(); expect(text()).toContain('erased somewhere else'); expect(loadSave(1)).toBeNull();
 });
 
+it('says where a workshop went when its player signed out in another tab', async () => {
+  localStorage.setItem('stay-put-account', JSON.stringify({ user: 'guest', saves: {}, aside: { ada: { saves: {}, data: { 1: played() } } } })); elsewhere(null); await wait(); expect(G.save).toBeNull(); expect(text()).toContain('Ada’s workshop is put away');
+});
+
 it('doesn’t start a new workshop over one that another tab just made', async () => {
   const saved = played(); G.save = null; elsewhere(null); go('title'); await wait(); await press('New workshop');
   elsewhere(saved); await press('Open the workshop'); expect(loadSave(1)!.valor).toBe(500); expect(G.screen).toBe('title'); expect(text()).toContain('already has a workshop');
