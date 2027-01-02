@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { decode, eraseSave, setAside, slotText, storeSave } from '../core/save';
+import { decode, dropBackup, eraseSave, setAside, slotText, storeSave } from '../core/save';
 import { G, click, go, modal, refresh, useG } from './state';
 import { Btn } from './kit';
 import { checkOpen } from './tabs';
@@ -13,7 +13,7 @@ const SCRIPT = import.meta.env.VITE_ACCOUNT ?? 'https://www.stayputgames.com/acc
 const NOTES = 'stay-put-account';
 
 type Status = 'saving' | 'saved' | 'offline' | 'waiting' | 'outdated' | 'unreadable' | 'large' | null;
-type Account = { usedBefore(): boolean; signIn(): Promise<void>; check(): Promise<void> };
+type Account = { usedBefore(): boolean; /** Why nobody is signed in: 'out' hid the workshops, and 'ended' left them here. */ left?(): 'out' | 'ended' | null; signIn(): Promise<void>; check(): Promise<void> };
 type Clash = { here: string; online: string; savedAt: number };
 export type Shared = { available: boolean; ACCOUNT_PAGE: string; openAccount(game: object, onChange: (s: { signedIn: boolean; status: Status }) => void): Account };
 
@@ -52,9 +52,9 @@ export const connected = async (what: string) => { if (await probe()) return tru
 function openWith(shared: Shared) {
   if (!shared.available) return; page = shared.ACCOUNT_PAGE;
   account = shared.openAccount({
-    id: 'riftwright', version: 3, idle, choose, adopt,
+    id: 'riftwright', version: 3, idle, choose, /** Only an older copy of the script asks this. */ adopt: async () => false,
     read: (slot: string) => slotText(+slot),
-    write: (slot: string, text: string | null) => { if (text === null) { eraseSave(+slot); checkOpen(); refresh(); return true; } const s = decode(text); if (!s) return false; s.slot = +slot; const ok = storeSave(s); checkOpen(); refresh(); return ok; },
+    write: (slot: string, text: string | null) => { if (text === null) { eraseSave(+slot); checkOpen(); refresh(); return true; } const s = decode(text); if (!s) return false; s.slot = +slot; const other = slotText(+slot), ok = storeSave(s); if (ok && other && decode(other)?.created !== s.created) dropBackup(+slot); checkOpen(); refresh(); return ok; },
     describe, /** Time spent looking at the workshop is not worth asking about. */ progress: (text: string) => JSON.stringify({ ...JSON.parse(text), playtime: 0 }),
     // The account keeps a copy of a workshop when one with fewer runs, or another workshop, takes its place.
     score: (text: string) => decode(text)?.count.runs ?? 0, started: (text: string) => decode(text)?.created,
@@ -73,9 +73,8 @@ async function choose({ here, online, savedAt }: Clash) {
   const pick = await ask<'here' | 'online'>((answer) => <div class="ask"><h2>Which workshop do you want to use?</h2><p>{same ? 'This one was played on two devices.' : 'There is one on this device and another in your account, and no empty bay for both.'} The one you don’t pick is kept on your account page, under earlier copies, and you can restore it there.</p><div class="versions"><Version first title="On this device" text={here} pick={() => answer('here')} /><Version title="Online" text={online} pick={() => answer('online')} /></div><p>The online one was saved {when}.</p><Btn onClick={() => modal(null)}>Decide later</Btn></div>);
   if (!pick) later = true; return pick;
 }
-const adopt = async (texts: string[]) => !!await ask<boolean>((answer) => <div class="ask"><h2>Copy these workshops to your account?</h2><p>They were saved here with another account:</p><ul>{texts.map((t) => <li key={t}>{describe(t)}</li>)}</ul><p>If you don’t, they come back when that account signs in here again.</p><div class="row"><Btn first onClick={() => answer(false)}>Leave them</Btn><Btn onClick={() => answer(true)}>Copy them</Btn></div></div>);
 
-/** Another device was further along. Everything here is stored, so an open workshop closes to make room, but never in a battle or on its results. */
+/** Another device was further along, or whoever signed in or out has other workshops. Everything here is stored, so an open workshop closes to make room, but never in a battle or on its results. */
 export function OnlineWatch() {
   useG(); useEffect(() => { if (online.status !== 'waiting' || later) return; if (G.screen === 'home' && !G.modal) { G.save = null; go('title'); } else if (idle()) account?.check(); });
   return null;
@@ -85,11 +84,13 @@ const SAYS: Record<Exclude<Status, null>, string> = {
   saving: 'Saving online…', saved: 'Your workshops are saved online.', offline: 'Your account can’t be reached. Your workshops are still saved here.', waiting: 'A workshop has two versions.',
   outdated: 'An online workshop needs a newer version of the game. Reload the page.', unreadable: 'A workshop can’t be opened, so it was left as it is.', large: 'A workshop is too large to save online. It is still saved here.',
 };
+const LEFT = { out: 'You’re signed out. Your workshops are safe here. Sign in to carry on.', ended: 'You’re not signed in. Your workshops are only being saved here. Sign in to save them online too.' };
 export function Online() {
   useEffect(() => { look(); }, []);
   if (!account && !unreached && net) return null; const { signedIn, status, failed } = online;
   if (!account || !net) return <div class="online"><p role="status">{signedIn ? 'No connection to your account. Your workshops are saved here, and go online by themselves once it’s back.' : 'No connection, so you can’t sign in right now. Your workshops are saved here.'}</p></div>;
   const signIn = async () => { if (!await connected('Signing in')) return; online.failed = false; account!.signIn().catch(() => { online.failed = true; refresh(); }); };
-  if (!signedIn) return <div class="online"><p role="status">{failed ? 'Sign-in didn’t load. Your workshops are still saved here.' : account.usedBefore() ? 'You’re signed out. Your workshops are only being saved here.' : 'Sign in to save your workshops online and play on any device.'}</p><Btn onClick={signIn}>Sign in</Btn></div>;
+  const left = account.left ? account.left() : account.usedBefore() ? 'ended' : null;
+  if (!signedIn) return <div class="online"><p role="status">{failed ? 'Sign-in didn’t load. Your workshops are still saved here.' : left ? LEFT[left] : 'Sign in to save your workshops online and play on any device.'}</p><Btn onClick={signIn}>Sign in</Btn></div>;
   return <div class="online"><p role="status">{status && (SAYS[status] ?? SAYS.offline)}</p>{status === 'waiting' && <Btn onClick={() => { later = false; account!.check(); }}>Choose</Btn>}<a class="btn" href={page} onMouseOver={() => click('hover')}><span>Account</span></a></div>;
 }
